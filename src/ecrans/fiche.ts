@@ -1,40 +1,33 @@
 // La fiche d'un jour à remplir : de haut en bas, tout s'enregistre au fur et à mesure.
 import { NIVEAUX, paysage, vignette } from '../dessins.ts';
-import { dateLongue, dessin, h, icone, jourComplet, jourSemaine, litres, majuscule, nombre, typo } from '../dom.ts';
-import { compte, decaler, ecart, jourCourant, jourCycle, jourReel, motsProposes, palier, seanceProbable, versDate, type Energie, type Fiche, type Seance } from '../journal.ts';
-import { enregistrer, journal, modifie } from '../session.ts';
+import { dateLongue, dessin, fenetre, h, icone, jourComplet, jourSemaine, litres, majuscule, nombre, typo } from '../dom.ts';
+import { compte, decaler, ecart, jourCourant, jourCycle, jourReel, motsProposes, palier, pourLeDessin, seanceProbable, versDate, type Energie, type Fiche, type Seance } from '../journal.ts';
+import { enregistrer, journal, noter } from '../session.ts';
 import { HUMEURS, motsDeZone, QUESTION_LIBRE, questionsDuSoir, SOMMEILS, THEMES } from '../textes.ts';
 import { choixDate, enleverDebut, noterDebut } from './reglages.ts';
 
 const SEANCES: [Seance, string][] = [[1, 'Jour de séance'], [2, 'Lendemain'], [0, 'Passer']];
 
 /** Le premier jour du cycle se note à la date du téléphone, même après minuit. */
-function dialogueCycle(change: () => void) {
-  const d = h('dialog', { class: 'fenetre', 'aria-labelledby': 'cycle-titre' });
+const fenetreCycle = (change: () => void) => fenetre('Mon cycle', (fermer) => {
   const jour = jourReel(), veille = decaler(jour, -1);
-  const fermer = () => { d.close(); d.remove(); };
-  const noter = (le: string) => { noterDebut(le); change(); fermer(); };
+  const garder = (le: string) => { noterDebut(le); change(); fermer(); };
   const { debuts } = journal().reglages, n = jourCycle(debuts, jour), dernier = debuts.at(-1);
   const court = (x: string) => `${jourSemaine(versDate(x))} ${versDate(x).getDate()}`;
   let autre: string | null = null;
-  const garder = h('button', { class: 'gros', type: 'button', hidden: true, onclick: () => { if (autre) noter(autre); } });
-  d.append(
-    h('h2', { id: 'cycle-titre' }, 'Mon cycle'),
+  const garderAutre = h('button', { class: 'gros', type: 'button', hidden: true, onclick: () => { if (autre) garder(autre); } });
+  return [
     h('p', {}, n && dernier ? `Aujourd'hui, ${jourComplet(versDate(jour)).toLowerCase()}, c'est J${n}. Le premier jour, le ${dateLongue(versDate(dernier))}, compte pour J1.`
       : 'Je note le premier jour de mes règles, une fois par mois. Il compte pour J1, et l\'appli compte le reste.'),
-    h('button', { class: 'gros', type: 'button', onclick: () => noter(jour) }, `Premier jour aujourd'hui, ${court(jour)}`),
-    h('button', { class: 'gros', type: 'button', onclick: () => noter(veille) }, `C'était hier, ${court(veille)}`),
+    h('button', { class: 'gros', type: 'button', onclick: () => garder(jour) }, `Premier jour aujourd'hui, ${court(jour)}`),
+    h('button', { class: 'gros', type: 'button', onclick: () => garder(veille) }, `C'était hier, ${court(veille)}`),
     choixDate('cycle-date', 'Un autre jour', undefined, (le) => {
       autre = le;
-      garder.hidden = !le;
-      if (le) garder.textContent = `Noter le ${dateLongue(versDate(le))}`;
-    }), garder);
-  if (dernier) d.append(h('button', { class: 'lien', type: 'button', onclick: () => { enleverDebut(dernier); change(); fermer(); } }, `Enlever le ${dateLongue(versDate(dernier))}`));
-  d.append(h('button', { class: 'lien', type: 'button', onclick: fermer }, 'Fermer'));
-  d.addEventListener('cancel', () => d.remove());
-  document.body.append(d);
-  d.showModal();
-}
+      garderAutre.hidden = !le;
+      if (le) garderAutre.textContent = `Noter le ${dateLongue(versDate(le))}`;
+    }), garderAutre,
+    dernier && h('button', { class: 'lien', type: 'button', onclick: () => { enleverDebut(dernier); change(); fermer(); } }, `Enlever le ${dateLongue(versDate(dernier))}`)];
+});
 
 /** Un mot : on l'écrit, ou on touche une proposition. */
 function champMot(o: { id: string; titre: string; precision?: string; valeur: string | undefined; mots: string[]; change: (mot: string | undefined) => void }) {
@@ -63,7 +56,7 @@ const zoneTexte = (attributs: Record<string, unknown>, valeur: string | undefine
 export const apresMinuit = (jour: string) => jour === jourCourant() && jourReel() !== jour && h('p', { class: 'minuit' }, dessin(icone.lune),
   h('span', {}, `Il est passé minuit : c'est encore ma fiche de ${jourSemaine(versDate(jour))}. Celle de ${jourSemaine(versDate(jourReel()))} commence à 4 h.`));
 
-type Options = {
+export type OptionsFiche = {
   /** Le bouton du coin : mes réglages, ou fermer. */
   coin: () => HTMLElement;
   /** Un jour déjà passé : quelques mots changent, et le cycle ne se note pas d'ici. */
@@ -72,20 +65,19 @@ type Options = {
   fini: () => void;
   /** Prévient à chaque changement. */
   change?: () => void;
+  /** Posé par la fiche : à appeler quand l'eau a changé ailleurs, dans « Habitudes ». */
+  relire?: () => void;
 };
 
 /** Remplit la page avec la fiche d'un jour. Rien n'est créé tant que je n'ai rien écrit. */
-export function remplirFiche(page: HTMLElement, jour: string, o: Options): void {
+export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): void {
   const j = journal(), { zones, themes, cycle, debuts } = j.reglages, d = versDate(jour);
   let f: Fiche = j.fiches[jour] ?? { maj: 0 };
   const dit = h('p', { class: 'message', role: 'status' });
 
   /** Garde un changement. La séance cochée d'avance est notée en même temps que le reste. */
   const change = (p: Partial<Fiche>) => {
-    f = { ...f, ...p, maj: Date.now() };
-    if (f.seance === undefined && zones.length) f.seance = seanceProbable(journal(), jour);
-    journal().fiches[jour] = f;
-    modifie();
+    f = noter(jour, f.seance === undefined && zones.length ? { seance: seanceProbable(journal(), jour), ...p } : p);
     dit.textContent = '';
     o.change?.();
   };
@@ -95,8 +87,8 @@ export function remplirFiche(page: HTMLElement, jour: string, o: Options): void 
   const contenuPuce = () => h('span', {}, dessin(icone.lune), n ? `J${n}` : 'Cycle');
   const puce = !cycle || (o.passe && !n) ? null
     : o.passe ? h('span', { class: 'puce' }, contenuPuce())
-      : h('button', { class: 'puce', type: 'button', 'aria-label': n ? `Mon cycle, jour ${n}` : 'Mon cycle', onclick: () => dialogueCycle(() => remplirFiche(page, jour, o)) }, contenuPuce());
-  const fond = () => paysage({ energie: f.energie, eau: f.eau ?? 0, palierEau: palier(j.reglages.eau, jour), pas: f.pas ?? 0, palierPas: palier(j.reglages.pas, jour) });
+      : h('button', { class: 'puce', type: 'button', 'aria-label': n ? `Mon cycle, jour ${n}` : 'Mon cycle', onclick: () => fenetreCycle(() => remplirFiche(page, jour, o)) }, contenuPuce());
+  const fond = () => paysage(pourLeDessin(j.reglages, jour, f));
   let vue = fond();
   const peindre = () => { const v = fond(); vue.replaceWith(v); vue = v; };
   const tete = h('header', { class: 'tete' }, vue,
@@ -173,4 +165,5 @@ export function remplirFiche(page: HTMLElement, jour: string, o: Options): void 
       h('p', { class: 'aide centre' }, 'Tout s\'enregistre au fur et à mesure, dans ce téléphone.')),
   ].filter((x) => x instanceof HTMLElement));
   page.scrollTop = 0;
+  o.relire = () => { f = journal().fiches[jour] ?? f; peindreEau(); peindre(); };
 }

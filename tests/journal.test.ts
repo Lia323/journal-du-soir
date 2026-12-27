@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as j from '../src/journal.ts';
 import { QUESTIONS, ZONES, motsDeZone, questionsDuSoir, type Theme } from '../src/textes.ts';
+import { VERSETS, verset, versetDuSoir } from '../src/versets.ts';
 
 const vide = () => j.journalNeuf('2027-01-01');
 
@@ -104,6 +105,90 @@ test('le palier en cours à une date', () => {
   assert.equal(j.palier(l, '2026-12-01'), 50);
 });
 
+test('un nouveau palier commence le lendemain, et se décide autant de fois qu\'on veut', () => {
+  const depart = [{ le: '2027-01-01', v: 50 }], jour = '2027-01-10';
+  const monte = j.changerPalier(depart, jour, 75);
+  assert.deepEqual(monte, [...depart, { le: '2027-01-11', v: 75 }]);
+  assert.deepEqual([j.palier(monte, jour), j.palierPrevu(monte, jour), j.palier(monte, '2027-01-11'), j.palierPrevu(monte, '2027-01-11')], [50, 75, 75, undefined]);
+  assert.deepEqual(j.changerPalier(monte, jour, 100), [...depart, { le: '2027-01-11', v: 100 }]); // j'ai changé d'avis le même jour
+  assert.deepEqual(j.changerPalier(monte, jour, 50), depart); // finalement, je reste
+  assert.deepEqual(j.changerPalier(monte, '2027-01-20', 50), [...monte, { le: '2027-01-21', v: 50 }]); // je redescends
+  // Le tout premier jour, le palier en cours n'est pas un changement prévu.
+  assert.equal(j.palierPrevu(depart, '2027-01-01'), undefined);
+  assert.equal(j.palierPrevu([{ le: '2027-01-02', v: 50 }], '2027-01-01'), undefined);
+});
+
+const noter = (x: j.Journal, quoi: j.Habitude, valeurs: Record<string, number>) => { for (const [d, v] of Object.entries(valeurs)) x.fiches[`2027-01-${d}`] = { ...x.fiches[`2027-01-${d}`], [quoi]: v, maj: 1 }; };
+
+test('eau : le palier suivant se propose après 5 jours tenus sur 7', () => {
+  const x = vide(), jour = '2027-01-10', p = () => j.palierPropose(x, 'eau', jour);
+  noter(x, 'eau', { '03': 50, '04': 50, '05': 25, '07': 50, '08': 75, '09': 50 });
+  assert.equal(p(), null); // le 3 est trop loin : 4 jours tenus
+  noter(x, 'eau', { '10': 50 });
+  assert.deepEqual(p(), { suivant: 75, tenus: 5 });
+  x.reglages.attente.eau = '2027-01-11'; // « Pas encore »
+  assert.equal(p(), null);
+  noter(x, 'eau', { '11': 50 });
+  assert.deepEqual(j.palierPropose(x, 'eau', '2027-01-11'), { suivant: 75, tenus: 5 });
+  x.reglages.attente = {};
+  x.reglages.eau = j.changerPalier(x.reglages.eau, jour, 75); // déjà décidé
+  assert.equal(p(), null);
+  assert.equal(j.palierPropose(x, 'eau', '2027-01-13'), null); // les jours d'avant ne comptent pas pour le nouveau palier
+});
+
+test('pas : il faut une semaine entière au palier, en moyenne', () => {
+  const x = vide(), p = (jour: string) => j.palierPropose(x, 'pas', jour);
+  noter(x, 'pas', { '01': 9000, '02': 3000, '03': 7000, '04': 6500, '05': 6500 });
+  assert.equal(p('2027-01-05'), null); // la semaine n'est pas finie
+  assert.deepEqual(p('2027-01-07'), { suivant: 7000, tenus: 4 }); // un petit jour n'empêche rien
+  assert.equal(p('2027-01-08'), null); // plus que 4 jours notés sur 7
+  noter(x, 'pas', { '06': 2000, '07': 2000 });
+  assert.equal(p('2027-01-07'), null); // moyenne sous 6 000
+});
+
+test('au dernier palier, il n\'y a plus rien à proposer, juste à continuer', () => {
+  const x = vide();
+  x.reglages.eau = [{ le: '2027-01-01', v: 200 }];
+  noter(x, 'eau', { '04': 200, '05': 200, '06': 225, '07': 200, '08': 200 });
+  assert.deepEqual(j.palierPropose(x, 'eau', '2027-01-10'), { suivant: undefined, tenus: 5 });
+});
+
+test('les moyennes ne comptent que les jours notés', () => {
+  assert.equal(j.moyenne([50, undefined, 100, 0]), 75);
+  assert.equal(j.moyenne([undefined, 0]), 0);
+  assert.deepEqual([j.septJours('2027-01-03')[0], j.septJours('2027-01-03')[6]], ['2026-12-28', '2027-01-03']);
+  const s = j.dernieresSemaines('2027-01-06'); // un mercredi
+  assert.deepEqual([s.length, s[0][0], s[2].length, s[3]], [4, '2026-12-14', 7, ['2027-01-04', '2027-01-05', '2027-01-06']]);
+});
+
+test('les versets : chacun sa référence, et une ponctuation à la française', () => {
+  assert.equal(new Set(VERSETS.map((v) => v.ref)).size, VERSETS.length);
+  for (const v of VERSETS) {
+    assert.match(v.ref, /^(\d )?\p{Lu}[\p{L}]+ \d+\.\d+(-\d+)?$/u);
+    assert.doesNotMatch(v.texte, / {2}|\n\n|^\s|\s$|[^ ][;:!?]| [,.]|[’«»]/, v.ref);
+    assert.match(v.texte, /^\p{Lu}[^]*[.!?]$/u, v.ref);
+  }
+});
+
+test('le verset du soir suit l\'énergie, reste le même, et ne revient qu\'après tous les autres', () => {
+  const x = vide();
+  for (const [energie, pour] of [[1, 'repos'], [2, 'paix'], [3, 'joie'], [undefined, 'paix']] as const) {
+    x.fiches['2027-01-01'] = { energie, maj: 1 };
+    assert.equal(versetDuSoir(x, '2027-01-01').pour, pour);
+  }
+  const lus: string[] = [];
+  for (let n = 0, jour = '2027-01-01'; n < VERSETS.length; n++, jour = j.decaler(jour, 1)) {
+    x.fiches[jour] = { energie: 2, maj: 1 };
+    x.fiches[jour].verset = versetDuSoir(x, jour).ref;
+    assert.equal(versetDuSoir(x, jour).ref, x.fiches[jour].verset);
+    lus.push(x.fiches[jour].verset!);
+  }
+  assert.equal(new Set(lus).size, VERSETS.length); // d'abord ceux de paix, puis les autres
+  assert.ok(lus.slice(0, 10).every((r) => verset(r)!.pour === 'paix'));
+  x.fiches['2027-06-01'] = { energie: 2, verset: 'un verset retiré de la liste', maj: 1 };
+  assert.equal(versetDuSoir(x, '2027-06-01').ref, lus[0]);
+});
+
 test('mes mots habituels passent devant les idées', () => {
   const x = vide();
   ['paisible', 'Paisible ', 'paisible', 'joyeuse', 'joyeuse', 'rare'].forEach((humeur, i) => { x.fiches[`2027-01-0${i + 1}`] = { humeur, maj: 1 }; });
@@ -122,7 +207,7 @@ test('un journal illisible est refusé, un vieux journal est complété', () => 
   assert.throws(() => j.migrer(null));
   assert.throws(() => j.migrer({ v: 99, fiches: {} }));
   const vieux = j.migrer({ v: 1, fiches: {}, reglages: { prets: true } }).reglages;
-  assert.deepEqual([vieux.prets, vieux.verrou, vieux.anciennes], [true, 2, []]);
+  assert.deepEqual([vieux.prets, vieux.verrou, vieux.anciennes, vieux.attente, vieux.verset], [true, 2, [], {}, true]);
 });
 
 test('questions : 3, 2, 1 et 1 soirs sur 7, dans l\'ordre choisi', () => {

@@ -17,13 +17,15 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Ouverture : Face ID + code de secours. Si Face ID ne passe pas dans l'appli installée, on garde le code seul.
 - Trois sections côte à côte : Aujourd'hui, Mes jours, Habitudes (eau et pas).
 - La fiche se termine par un récap dessiné, et chaque fiche se rouvre.
+- Fin de journée, en option : si le thème « Foi » est choisi, le récap peut être suivi d'un verset d'encouragement. Le soleil se couche, le verset s'écrit, puis viennent trois phrases pour prier et le bouton « Amen ». L'animation dure une dizaine de secondes, un toucher la termine, et elle ne se joue qu'une fois par jour. Le verset se relit ensuite sans animation, et reste dans le récap. Un réglage l'enlève.
 - Aucune culpabilité : pas de série à casser, pas de croix ni de rouge, un total qui ne fait que monter.
 - Le champ positif s'appelle « Ce qui m'a fait du bien ».
 - Nom : **Lueur**. L'adresse ne doit plus changer ensuite : en changer donnerait une appli vide.
 - « Mes jours » : un **calendrier** (préféré à un chemin et à un ciel étoilé, pas assez clairs). À retenir : ce qui se comprend du premier coup d'œil.
 - Un seul mot suffit pour que le jour compte. Un jour passé se remplit ou se corrige, sans mention « en retard ». Après minuit, la fiche de la veille reste proposée jusqu'à 4 h, et l'appli l'écrit noir sur blanc : sans ça, on croit que la date est fausse.
 - Eau : paliers de 25 cl, de 50 cl à 2 L. Le suivant est proposé après 5 jours sur 7, jamais imposé.
-- Pas : saisis à la main (une page web ne peut pas lire l'app Santé), avec la moyenne de la semaine comme repère. Paliers de 6 000 à 10 000.
+- Pas : saisis à la main (une page web ne peut pas lire l'app Santé), avec la moyenne de la semaine comme repère. Paliers de 6 000 à 10 000. Le suivant est proposé quand une semaine entière tient le palier en moyenne (au moins 5 jours notés), « si elle s'est passée sans gêne ».
+- Pour les deux : un nouveau palier commence toujours le lendemain, pour que ce qui est fait aujourd'hui reste fait. « Pas encore » fait taire la question une semaine. On peut redescendre quand on veut, et un jour sans rien de noté n'est jamais compté comme un zéro.
 - Écriture facultative : une question par soir, en trois étapes (phrase à compléter, quelques lignes, question ouverte). On avance selon le nombre de textes écrits, pas selon les dates.
 - Sauvegarde : un fichier chiffré, avec un rappel doux une fois par mois. Code oublié = données perdues, dit clairement avant de créer le code.
 - La ligne de points qui montre les pas reste sur la fiche et sur le récap (confirmé après essai).
@@ -31,8 +33,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 ## Étapes
 1. Base, code, chiffrement, fiche du jour. **En ligne, essayée sur l'iPhone.**
-2. Récap dessiné et « Mes jours ». **← construite, à essayer sur l'iPhone.** Deux sections pour l'instant, Habitudes arrive à l'étape 3.
-3. Habitudes.
+2. Récap dessiné et « Mes jours ». **En ligne, essayée sur l'iPhone.**
+3. Habitudes, et la fin de journée par un verset. **← construite, à essayer sur l'iPhone.**
 4. Écriture guidée (étapes 2 et 3 des questions).
 5. Sauvegarde, hors connexion, installation.
 
@@ -42,7 +44,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - `src/base.ts` : IndexedDB `lueur`. Uniquement des boîtes chiffrées, un numéro de version, et une copie de secours du début de session.
 - `src/session.ts` : le journal lisible n'existe qu'en mémoire, entre l'ouverture et le verrouillage.
 - `src/journal.ts` : les règles (jour en cours, cycle, séances, paliers). `src/textes.ts` : les mots proposés et les questions.
-- `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), récap, jours (le calendrier). `src/dessins.ts` : les paysages. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
+- `src/versets.ts` : 72 versets, 24 par niveau d'énergie. La fiche ne garde que la référence (« Psaume 4.9 ») : ne jamais en changer une, sinon le verset disparaît des anciens récaps. Le verset du soir est le moins vu, en commençant par ceux qui vont avec l'énergie du jour. Texte : Louis Segond 1910, libre de droits, comparé mot pour mot à la copie d'eBible.org (trois autres copies trouvées en ligne étaient fausses). Ne jamais écrire un verset de mémoire.
+- `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), récap, jours (le calendrier), habitudes, soir (la fin de journée). `src/dessins.ts` : les paysages, de jour et de nuit. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
 - CSP stricte, sans style en ligne : pas de `style="…"` dans le HTML, des classes ou `element.style`. `vite dev` ne la respecte pas, donc on vérifie toujours sur la version construite.
 - Le chiffrement et la base changent rarement : tout changement de format doit relire les anciens journaux (`migrer`). `tests/journal-etape-1.json` est un journal créé par la toute première version en ligne (réponses inventées) : il doit s'ouvrir dans toutes les suivantes. L'appli sert pour de vrai : ce format ne doit jamais casser.
 - `npm run e2e` : le parcours complet dans Chromium, avec un faux Face ID. Il vérifie aussi qu'aucune requête ne sort, que rien n'est lisible dans le téléphone et que rien ne dépasse de 320 à 430 px.
@@ -55,13 +58,12 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Tout en bas des réglages : la date et l'heure de la version installée. Une nouvelle version arrive quand on ferme complètement l'appli puis qu'on la rouvre (GitHub garde l'ancienne page jusqu'à 10 minutes).
 
 ## Vue des applis ouvertes
-- Essai sur l'iPhone le 27/12/2026 : la fiche se lit dans la vignette de l'appli. L'iPhone fige l'image avant de prévenir la page, donc un voile posé à ce moment-là arrive trop tard. Une page web n'a aucun moyen garanti de l'empêcher. Le verrou « Exiger Face ID » de l'iPhone ne s'applique pas aux applis installées depuis Safari (selon l'aide de Progressier, pas confirmé par Apple).
-- Ce qu'on fait : l'écran de fin (« Ma fiche est rangée ») ne montre aucun mot ni chiffre de la fiche, et le voile se lève dès que le doigt part du bas de l'écran. À vérifier sur l'iPhone.
-- Si ça ne suffit pas : proposer de flouter les mots après quelques secondes sans toucher l'écran.
+- Premier essai sur l'iPhone, le 27/12/2026 : la fiche se lisait dans la vignette de l'appli. L'iPhone fige l'image avant de prévenir la page, donc un voile posé à ce moment-là arrive trop tard. Une page web n'a aucun moyen garanti de l'empêcher. Le verrou « Exiger Face ID » de l'iPhone ne s'applique pas aux applis installées depuis Safari (selon l'aide de Progressier, pas confirmé par Apple).
+- Ce qu'on fait : l'écran de fin (« Ma fiche est rangée ») ne montre aucun mot ni chiffre de la fiche, et le voile se lève dès que le doigt part du bas de l'écran. **Vérifié sur l'iPhone : on ne lit plus la fiche.** Garder ces deux protections dans les prochains écrans.
 
 ## Essayé sur l'iPhone
-- Installation, code, Face ID : ça marche.
+- Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant : ça marche.
 
 ## Ce qui n'a pas pu être testé
-- Un vrai iPhone : le voile du bas de l'écran, le glissement entre les sections, le clavier, le calendrier des dates.
+- Sur un vrai iPhone : la fluidité du coucher de soleil, la couleur de la barre du haut quand la nuit tombe, le toucher des graphiques. (Essayés sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
 - Avant l'étape 5, il faut internet pour ouvrir l'appli, et il n'y a pas encore de sauvegarde.

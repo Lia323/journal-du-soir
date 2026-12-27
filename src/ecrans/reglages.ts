@@ -2,16 +2,13 @@
 import { changerCode, ouvrirAvecCode } from '../coffre.ts';
 import { dateLongue, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
-import { basculerZone, decaler, ecart, jourReel, type Reglages } from '../journal.ts';
-import { garderCles, journal, modifie, session } from '../session.ts';
+import { basculerZone, decaler, ecart, jourReel } from '../journal.ts';
+import { garderCles, journal, regler, session } from '../session.ts';
 import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
+import { TRADUCTION } from '../versets.ts';
 import { boutonFace, nouveauCode } from './entree.ts';
 
 const r = () => journal().reglages;
-function regler(p: Partial<Reglages>) {
-  Object.assign(r(), p, { maj: Date.now() });
-  modifie();
-}
 
 /** Un groupe de boutons à cocher. */
 function pastilles<T>(choix: { valeur: T; nom: string }[], coche: (v: T) => boolean, touche: (v: T) => void, options: { classe?: string; rang?: (v: T) => number } = {}) {
@@ -98,11 +95,17 @@ function blocCycle() {
 }
 
 function blocThemes() {
+  const place = h('div', { class: 'option' });
+  const peindre = () => place.replaceChildren(...(r().themes.includes('foi') ? [
+    h('h3', {}, 'Finir la journée par un verset'),
+    h('p', { class: 'aide' }, `Après ma fiche : un verset d'encouragement, puis un moment pour prier. Traduction : ${TRADUCTION}.`),
+    pastilles([{ valeur: true, nom: 'Oui' }, { valeur: false, nom: 'Non merci' }], (v) => r().verset === v, (v) => regler({ verset: v }))] : []));
+  peindre();
   return h('section', { class: 'bande bleu' },
     h('h2', {}, 'Mes thèmes d\'écriture'),
     h('p', { class: 'aide' }, 'Je les touche dans l\'ordre : le premier reviendra le plus souvent.'),
     pastilles((Object.keys(THEMES) as Theme[]).map((t) => ({ valeur: t, nom: THEMES[t] })),
-      (t) => r().themes.includes(t), (t) => regler({ themes: basculer(r().themes, t) }), { rang: (t) => r().themes.indexOf(t) + 1 }));
+      (t) => r().themes.includes(t), (t) => { regler({ themes: basculer(r().themes, t) }); peindre(); }, { rang: (t) => r().themes.indexOf(t) + 1 }), place);
 }
 
 function blocOuverture(verrouiller: () => void) {

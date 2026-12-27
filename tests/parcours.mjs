@@ -86,8 +86,15 @@ const section = (p, k) => p.locator('.sections > .page').nth(k);
 const dans = (p, nom) => p.locator('.onglets [aria-current=page]', { hasText: nom }).waitFor();
 /** Fait défiler l'écran visible. */
 const defiler = (p, y) => p.evaluate((y) => { const s = document.querySelector('.sections'); (s ? s.children[Math.round(s.scrollLeft / s.clientWidth)] : document.querySelector('main')).scrollTo(0, y); }, y);
+/** Du récap à l'écran de fin, en passant par le verset s'il y en a un. */
+const finir = async (p) => {
+  await bouton(p, 'C\'est tout pour ce soir').click();
+  await p.locator('.soir, .muette').waitFor();
+  if (await p.locator('.soir').count()) await bouton(p, 'Amen').click();
+  await p.locator('.muette').waitFor();
+};
 /** De la fiche remplie à l'écran de fin. */
-const ranger = async (p) => { await bouton(p, 'Voir mon récap').click(); await bouton(p, 'C\'est tout pour ce soir').click(); await p.locator('.muette').waitFor(); };
+const ranger = async (p) => { await bouton(p, 'Voir mon récap').click(); await finir(p); };
 const doigt = async (p) => {
   const cdp = await p.context().newCDPSession(p);
   return (type, y, x = 200) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
@@ -123,7 +130,7 @@ const mesurer = (p) => p.evaluate(() => {
     const b = e.getBoundingClientRect();
     if (b.right > cadre.right + 1 || b.left < cadre.left - 1) r.push(`dépasse : ${e.tagName}.${e.className} « ${(e.textContent || '').slice(0, 30)} »`);
     // Sept jours sur une ligne ne tiennent pas à 44 px de large sur un écran de 320 px : 34 px y suffisent.
-    const large = e.closest('.semaine, .sept') && L < 360 ? 34 : 43.5;
+    const large = e.closest('.semaine, .sept, .graphe') && L < 360 ? 34 : 43.5;
     if (e.matches('button, input:not([type=checkbox]), textarea, label.case') && (b.height < 43.5 || b.width < large)) r.push(`trop petit : ${e.tagName} « ${(e.textContent || e.id).slice(0, 30)} » ${Math.round(b.width)}×${Math.round(b.height)}`);
     if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('.tete, .affiche, .decor, .sections, .recentes span, input')) r.push(`coupé : ${e.tagName}.${e.className}`);
   }
@@ -190,13 +197,13 @@ const essais = {
     await bouton(p, 'Activer Face ID').click();
     await regler(p);
     await photo(p, '03-reglages');
-    assert.deepEqual(await p.locator('.mots button[aria-pressed=true]').allTextContents(), ['Coude', 'Mollets', 'Orteil', 'Je le suis', '2. Corps', '4. Émotions', '1. Envies et projets', '3. Foi']);
+    assert.deepEqual(await p.locator('.mots button[aria-pressed=true]').allTextContents(), ['Coude', 'Mollets', 'Orteil', 'Je le suis', '2. Corps', '4. Émotions', '1. Envies et projets', '3. Foi', 'Oui']); // Oui : finir la journée par un verset
     await bouton(p, 'C\'est prêt').click();
 
     await titre(p, '24 janvier');
     await photo(p, '04-fiche');
     assert.match(await p.textContent('.puce'), /J12/);
-    assert.equal(await p.locator('.segments [aria-pressed=true]').textContent(), 'Lendemain'); // dimanche, séance le samedi
+    assert.equal(await section(p, 0).locator('.segments [aria-pressed=true]').textContent(), 'Lendemain'); // dimanche, séance le samedi
     await bouton(p, 'Voir mon récap').click();
     assert.match(await p.textContent('.nuit .message'), /Un seul mot suffit/);
     assert.equal(await section(p, 1).getByText('Mes fiches arriveront ici').count(), 1);
@@ -211,8 +218,8 @@ const essais = {
     await bouton(p, 'courbaturés').click();
     await p.fill('#zone-coude', 'raide');
     await p.fill('#bien', 'Un thé brûlant en silence');
-    for (let i = 0; i < 3; i++) await bouton(p, '+ 25 cl').click();
-    await bouton(p, 'Enlever 25 cl').click();
+    for (let i = 0; i < 3; i++) await bouton(section(p, 0), '+ 25 cl').click();
+    await bouton(section(p, 0), 'Enlever 25 cl').click();
     await p.fill('#pas', '5240'); await p.locator('#pas').blur();
     assert.equal(await p.inputValue('#pas'), '5\u202f240');
     const q1 = await p.textContent('#question');
@@ -254,13 +261,20 @@ const essais = {
     const vu = await p.textContent('main');
     for (const t of fiche) assert.ok(vu.includes(t), t);
     assert.ok(!vu.includes('Orteil'), 'une zone laissée vide ne s\'affiche pas');
-    // … et l'écran de fin n'en montre plus aucun mot, car l'iPhone garde une image du dernier écran.
+    // … et les écrans qui suivent n'en montrent plus aucun mot, car l'iPhone garde une image du dernier écran.
+    const secret = async (ecran) => {
+      const reste = await ecran.evaluate((e) => [e.innerText, ...[...e.querySelectorAll('svg text')].map((t) => t.textContent)].join(' '));
+      for (const t of [...fiche.slice(1), 'J12', '240', '50']) assert.ok(!reste.toLowerCase().includes(t.toLowerCase()), `« ${t} » se lit encore : ${reste}`);
+      return reste;
+    };
     await bouton(p, 'C\'est tout pour ce soir').click();
+    await titre(p, 'C\'est fini pour aujourd\'hui');
+    await photo(p, '07-verset');
+    await secret(p.locator('.soir'));
+    await bouton(p, 'Amen').click();
     await titre(p, 'Ma 1re fiche est rangée');
     await photo(p, '07-rangee');
-    const reste = await section(p, 0).evaluate((e) => [e.innerText, ...[...e.querySelectorAll('svg text')].map((t) => t.textContent)].join(' '));
-    for (const t of [...fiche.slice(1), 'J12', '240', '50']) assert.ok(!reste.toLowerCase().includes(t.toLowerCase()), `« ${t} » se lit encore sur l'écran de fin`);
-    assert.match(reste, /Dimanche 24 janvier/);
+    assert.match(await secret(section(p, 0)), /Dimanche 24 janvier/);
     await attendreEnregistrement(p);
     await p.presente(true);
     await p.reload();
@@ -445,7 +459,7 @@ const essais = {
     await bouton(p, 'Voir mon récap').click();
     await titre(p, '<b>x</b><img src=x>');
     assert.equal(await p.locator('.affiche-texte svg, main img').count(), 0);
-    await bouton(p, 'C\'est tout pour ce soir').click();
+    await finir(p);
     await p.locator('.recentes', { hasText: '<b>x</b><img src=x> · <img src=x>' }).waitFor();
     assert.equal(await p.locator('main img').count(), 0);
     return p;
@@ -521,7 +535,7 @@ const essais = {
     await entrerCode(p, code);
     await titre(p, '24 janvier');
     assert.match(await p.textContent('.puce'), /J12/);
-    assert.equal(await p.locator('.segments [aria-pressed=true]').textContent(), 'Lendemain');
+    assert.equal(await section(p, 0).locator('.segments [aria-pressed=true]').textContent(), 'Lendemain');
     await bouton(p, 'Mes jours').click();
     await p.getByText('1 fiche depuis le début').waitFor();
     await bouton(p, 'Samedi 23 janvier, ouvrir ma fiche').click();
@@ -635,6 +649,193 @@ const essais = {
     return p;
   },
 
+  async 'habitudes : l\'eau se verse dans la fiche ou dans la section, c\'est la même'() {
+    const p = await remplie();
+    const eau = section(p, 2).locator('[data-habitude=eau]'), pas = section(p, 2).locator('[data-habitude=pas]'), fiche = section(p, 0);
+    await fiche.locator('#humeur').fill('songeuse'); // pas encore enregistrée
+    await bouton(p, 'Habitudes').click();
+    await dans(p, 'Habitudes');
+    assert.match(await eau.textContent(), /0\u00a0cl.*sur 50\u00a0cl aujourd'hui/);
+    assert.equal(await eau.getByRole('button', { name: 'Dimanche 24 janvier' }).isDisabled(), true); // rien de noté : ni zéro, ni reproche
+    await eau.getByRole('button', { name: '+ 25 cl' }).click();
+    await eau.getByRole('button', { name: '+ 25 cl' }).click();
+    await eau.getByText('sur 50\u00a0cl aujourd\'hui, c\'est fait').waitFor();
+    assert.equal(await eau.getByRole('button', { name: 'Dimanche 24 janvier\u00a0: 50\u00a0cl' }).getAttribute('aria-pressed'), 'true');
+    assert.match(await fiche.locator('.habitudes').textContent(), /50\u00a0cl/); // la fiche suit
+    assert.equal(await fiche.locator('.tete .lac').count(), 1);
+    assert.equal(await fiche.locator('#humeur').inputValue(), 'songeuse');
+    await bouton(p, 'Aujourd\'hui').click();
+    await fiche.getByRole('button', { name: '+ 25 cl' }).click(); // et dans l'autre sens
+    await fiche.locator('#pas').fill('7300'); await fiche.locator('#pas').blur();
+    await eau.getByText('75\u00a0cl', { exact: true }).first().waitFor();
+    await pas.getByText('7\u202f300', { exact: true }).first().waitFor();
+    // La fiche rangée se redessine aussi.
+    await ranger(p);
+    await bouton(p, 'Habitudes').click();
+    for (let i = 0; i < 4; i++) await eau.getByRole('button', { name: 'Enlever 25 cl' }).click(); // jamais moins que zéro
+    assert.match(await eau.textContent(), /0\u00a0cl.*sur 50/);
+    assert.equal(await fiche.locator('.muette .lac').count(), 0);
+    await attendreEnregistrement(p);
+    await p.reload(); await entrerCode(p);
+    await titre(p, 'Ma 11e fiche est rangée');
+    await bouton(p, 'Revoir mon récap').click();
+    await titre(p, 'Songeuse');
+    await p.getByText('7\u202f300 pas').waitFor();
+    return p;
+  },
+
+  async 'habitudes : un palier se propose, se décide et se change sans insister'() {
+    const j = exemple();
+    for (let d = 18; d <= 24; d++) j.fiches[`2027-01-${d}`] = { ...j.fiches[`2027-01-${d}`], eau: d === 20 ? 25 : 50, pas: d < 20 ? undefined : 6100, maj: 5 };
+    const p = await remplie(j);
+    const eau = section(p, 2).locator('[data-habitude=eau]'), pas = section(p, 2).locator('[data-habitude=pas]'), touche = (ou, nom) => ou.getByRole('button', { name: nom, exact: true }).click();
+    await bouton(p, 'Habitudes').click();
+    await eau.getByText('J\'ai tenu 50\u00a0cl 6 jours sur 7. J\'essaie 75\u00a0cl\u00a0?').waitFor();
+    await touche(eau, 'J\'essaie');
+    await eau.getByText('C\'est parti pour 75\u00a0cl, dès lundi. Je peux redescendre quand je veux.').waitFor();
+    assert.match(await eau.textContent(), /sur 50\u00a0cl aujourd'hui/); // ce qui est fait aujourd'hui reste fait
+    await touche(eau, 'Rester à 50\u00a0cl');
+    await touche(eau, 'Pas encore');
+    await eau.getByText('Je reste à 50\u00a0cl. La question reviendra plus tard, sans insister.').waitFor();
+    // Les pas : une semaine entière en moyenne, et la question de la gêne.
+    await pas.getByText('Ma moyenne de la semaine atteint 6\u202f000 pas. Si elle s\'est passée sans gêne, j\'essaie 7\u202f000\u00a0?').waitFor();
+    await touche(pas, 'Changer de palier');
+    assert.deepEqual(await mesurer(p), []);
+    await photo(p, '10-palier');
+    await p.locator('dialog').getByRole('button', { name: '8\u202f000' }).click();
+    await pas.getByText('C\'est parti pour 8\u202f000 pas, dès lundi.').waitFor();
+    await attendreEnregistrement(p);
+    // Le lendemain, le nouveau palier compte, et l'eau n'est pas redemandée.
+    await p.clock.setFixedTime(new Date('2027-01-25T21:00:00+01:00'));
+    await p.reload(); await entrerCode(p);
+    await bouton(p, 'Habitudes').click();
+    await pas.getByText('Mon palier\u00a0: 8\u202f000 pas').waitFor();
+    assert.equal(await p.locator('.proposition').filter({ visible: true }).count(), 0);
+    await touche(pas, 'Changer de palier');
+    await p.locator('dialog').getByRole('button', { name: '7\u202f000' }).click();
+    await pas.getByText('Je redescends à 7\u202f000 pas, dès mardi. Je remonterai quand ce sera le moment.').waitFor();
+    // Une semaine après « Pas encore », la question peut revenir.
+    await attendreEnregistrement(p);
+    await p.clock.setFixedTime(new Date('2027-01-31T21:00:00+01:00'));
+    await p.reload(); await entrerCode(p);
+    await bouton(p, 'Habitudes').click();
+    for (const n of [27, 28, 29, 30]) { // je remplis des jours passés
+      await bouton(p, 'Mes jours').click();
+      await section(p, 1).getByRole('button', { name: new RegExp(` ${n} janvier, remplir`) }).click();
+      await p.fill('#humeur', 'calme'); await bouton(p, '+ 25 cl').click(); await bouton(p, '+ 25 cl').click();
+      await bouton(p, 'Voir mon récap').click(); await bouton(p, 'Fermer').click();
+    }
+    await bouton(p, 'Habitudes').click();
+    assert.equal(await eau.getByRole('button', { name: 'J\'essaie' }).count(), 0); // 4 jours seulement
+    await touche(eau, '+ 25 cl'); await touche(eau, '+ 25 cl');
+    await eau.getByText('J\'ai tenu 50\u00a0cl 5 jours sur 7.').waitFor();
+    return p;
+  },
+
+  async 'habitudes : les graphiques se touchent, par jour et par semaine, même après minuit'() {
+    const j = exemple();
+    for (let d = 11; d <= 24; d++) j.fiches[`2027-01-${d}`] = { ...j.fiches[`2027-01-${d}`], eau: d > 17 ? 75 : 50, pas: d * 100 + 4000, maj: 5 };
+    j.fiches['2027-01-24'].eau = 25;
+    j.reglages.eau.push({ le: '2027-01-18', v: 75 });
+    const p = await remplie(j, { heure: new Date('2027-01-25T01:20:00+01:00') });
+    const eau = section(p, 2).locator('[data-habitude=eau]'), pas = section(p, 2).locator('[data-habitude=pas]');
+    await bouton(p, 'Habitudes').click();
+    assert.match(await eau.textContent(), /sur 75\u00a0cl dimanche/); // il est lundi, 1 h 20 : « aujourd'hui » tromperait
+    assert.deepEqual(await eau.locator('.graphe .nom').allTextContents(), ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']);
+    const lu = (ou) => ou.locator('.graphe [aria-pressed=true]').getAttribute('aria-label');
+    assert.equal(await lu(eau), 'Dimanche 24 janvier\u00a0: 25\u00a0cl');
+    await eau.getByRole('button', { name: 'Mardi 19 janvier' }).click();
+    assert.equal(await lu(eau), 'Mardi 19 janvier\u00a0: 75\u00a0cl');
+    assert.equal(await eau.locator('.graphe em').filter({ visible: true }).textContent(), '75\u00a0cl');
+    await eau.getByRole('button', { name: '+ 25 cl' }).click(); // verser ne change pas la barre que je regarde
+    assert.equal(await lu(eau), 'Mardi 19 janvier\u00a0: 75\u00a0cl');
+    await bouton(p, '4 semaines').click();
+    assert.deepEqual(await eau.locator('.graphe .nom').allTextContents(), ['28 déc.', '4 janv.', '11 janv.', '18 janv.']);
+    // L'eau d'une journée pas finie ne fait pas baisser la moyenne ; les jours vides non plus.
+    assert.equal(await lu(eau), 'Moyenne de la semaine du 18 janvier\u00a0: 75\u00a0cl');
+    assert.equal(await lu(pas), 'Moyenne de la semaine du 18 janvier\u00a0: 6\u202f100');
+    assert.equal(await pas.getByRole('button', { name: 'Moyenne de la semaine du 4 janvier\u00a0: 6\u202f200' }).count(), 1); // un seul jour noté
+    assert.equal(await eau.getByRole('button', { name: '28 décembre\u00a0: rien de noté' }).isDisabled(), true);
+    const hauteurs = await eau.locator('.cible').evaluateAll((t) => t.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.ok(hauteurs[0] === hauteurs[2] && hauteurs[3] < hauteurs[2]); // le palier a changé la dernière semaine
+    return p;
+  },
+
+  async 'la journée se finit par un verset, une seule fois, et je peux le relire'() {
+    const avecFoi = () => { const j = exemple(); j.reglages.themes = ['envies', 'foi']; j.fiches['2027-01-24'] = { energie: 1, humeur: 'songeuse', eau: 50, pas: 5000, maj: 5 }; return j; };
+    const p = await remplie(avecFoi(), { anime: true });
+    const barre = () => p.locator('meta[name="theme-color"]').first().getAttribute('content'), jour = await barre();
+    // Fermer le récap par la croix ne lance rien.
+    await bouton(p, 'Voir mon récap').click(); await bouton(p, 'Fermer').click();
+    await bouton(p, 'Finir par un verset').waitFor();
+    assert.equal(await barre(), '#17223a'); // il fait nuit au-dessus de la fiche rangée…
+    await bouton(p, 'Mes jours').click(); await dans(p, 'Mes jours');
+    assert.equal(await barre(), jour); // … mais pas au-dessus du calendrier
+    await bouton(p, 'Aujourd\'hui').click(); await dans(p, 'Aujourd\'hui');
+    await bouton(p, 'Revoir mon récap').click();
+    assert.equal(await p.getByRole('heading', { name: 'Mon verset' }).count(), 0);
+    await bouton(p, 'C\'est tout pour ce soir').click();
+    // Pendant que le soleil se couche, un toucher montre tout, et n'appuie sur rien.
+    await p.locator('.soir.anime').waitFor();
+    assert.equal(await p.locator('.astre').count(), 1);
+    const b = await bouton(p, 'Amen').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await p.locator('.soir:not(.anime)').waitFor();
+    assert.equal(await barre(), '#17223a');
+    const lire = async () => [await p.textContent('.reference'), (await p.locator('blockquote p').allTextContents()).join(' ')];
+    const lu = await lire();
+    assert.equal(lu[0], 'Matthieu 11.28'); // énergie basse : un verset de repos
+    for (const t of ['Je dis merci à Dieu pour aujourd\'hui.', 'Je lui remets cette journée.', 'Je lui confie celle de demain.']) await p.getByText(t).waitFor();
+    await bouton(p, 'Amen').click();
+    await titre(p, 'Ma 11e fiche est rangée');
+    await attendreEnregistrement(p);
+    await p.reload(); await entrerCode(p);
+    // Il ne revient pas tout seul, mais je peux le relire, et il reste dans le récap.
+    await bouton(p, 'Revoir mon récap').click();
+    await titre(p, 'Mon verset');
+    await p.getByText('Matthieu 11.28').waitFor();
+    await bouton(p, 'Modifier ma fiche').click(); await bouton(p, 'Haute').click(); await bouton(p, 'Voir mon récap').click();
+    await bouton(p, 'C\'est tout pour ce soir').click();
+    await titre(p, 'Ma 11e fiche est rangée');
+    await bouton(p, 'Relire mon verset').click();
+    assert.equal(await p.locator('.soir.anime').count(), 0);
+    assert.deepEqual(await lire(), lu); // le même, même si ma fiche a changé
+    await bouton(p, 'Amen').click();
+    // On peut s'en passer.
+    await bouton(p, 'Mes réglages').click();
+    await bouton(p, 'Non merci').last().click();
+    await bouton(p, 'Revenir à ma fiche').click();
+    assert.equal(await p.getByText('verset').filter({ visible: true }).count(), 0);
+    await bouton(p, 'Mes réglages').click();
+    await p.locator('.mots button', { hasText: 'Foi' }).click(); // sans ce thème, la question ne se pose pas
+    assert.equal(await p.getByText('Finir la journée par un verset').count(), 0);
+    return p;
+  },
+
+  async 'le coucher de soleil va jusqu\'au bout tout seul'() {
+    const j = exemple(); j.reglages.themes = ['foi']; j.fiches['2027-01-24'] = { energie: 3, bien: 'Un mot', maj: 5 };
+    const p = await remplie(j, { anime: true });
+    await bouton(p, 'Voir mon récap').click(); await bouton(p, 'C\'est tout pour ce soir').click();
+    await p.locator('.soir.anime').waitFor();
+    // L'horloge du test est figée : on fait avancer l'animation elle-même.
+    const voir = (t) => p.evaluate((t) => { for (const a of document.querySelector('.soir').getAnimations({ subtree: true })) { a.pause(); a.currentTime = t; } }, t);
+    const opacite = (s) => p.locator(s).first().evaluate((e) => Number(getComputedStyle(e).opacity)), hautDe = (s) => p.locator(s).evaluate((e) => e.getBoundingClientRect().top);
+    await voir(0);
+    assert.deepEqual([await opacite('.ciel-nuit'), await opacite('.parole h1'), await opacite('.priere')], [0, 0, 0]);
+    const depart = await hautDe('.astre');
+    await photo(p, '11-soleil');
+    await voir(2600); await photo(p, '11-crepuscule');
+    assert.ok(await hautDe('.astre') > depart + 60);
+    assert.ok(await opacite('.ciel-nuit') > 0.1);
+    await p.evaluate(() => { for (const a of document.querySelector('.soir').getAnimations({ subtree: true })) if (a.effect.getComputedTiming().iterations === 1) a.finish(); });
+    await p.locator('.soir:not(.anime)').waitFor();
+    assert.deepEqual([await opacite('.ciel-nuit'), await opacite('.parole h1'), await opacite('.priere')], [1, 1, 1]);
+    await p.waitForTimeout(100); await photo(p, '11-nuit');
+    await bouton(p, 'Amen').click();
+    await titre(p, 'Ma 11e fiche est rangée');
+    return p;
+  },
+
   async 'glisser le doigt fait passer d\'une section à l\'autre'() {
     const p = await remplie(exemple(), { anime: true });
     const hauteur = (k) => section(p, k).evaluate((e) => Math.round(e.scrollTop));
@@ -712,7 +913,7 @@ const essais = {
     await voile.waitFor({ state: 'hidden' });
     assert.equal(await bouton(p, 'Haute').getAttribute('aria-pressed'), 'true');
     // Les noms des sections, tout en bas, se touchent toujours.
-    await p.touchscreen.tap(290, 806);
+    await p.touchscreen.tap(195, 806);
     await dans(p, 'Mes jours');
     assert.equal(await p.inputValue('#humeur'), 'Secrète');
     return p;
@@ -732,11 +933,31 @@ for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, t
     await p.fill('#bien', 'Un mot'); await p.fill('#reponse', 'Une phrase un peu plus longue que les autres, pour voir. '.repeat(4));
     for (const y of [620, 1300, 9999]) { await defiler(p, y); await s(`4-fiche-${y}`); }
     await bouton(p, 'Voir mon récap').click(); await titre(p, 'Reconnaissante'); await juste('5-recap'); assert.deepEqual(await motsEntiers(p), []); await defiler(p, 9999); await s('5b-recap');
-    await bouton(p, 'C\'est tout pour ce soir').click(); await titre(p, 'Ma 1re fiche est rangée'); await juste('6-rangee');
+    await bouton(p, 'C\'est tout pour ce soir').click(); await titre(p, 'C\'est fini pour aujourd\'hui'); await juste('6-verset'); await bouton(p, 'Amen').click();
+    await titre(p, 'Ma 1re fiche est rangée'); await juste('6b-rangee');
     await bouton(p, 'Mes jours').click(); await juste('7-jours'); await defiler(p, 9999); await s('7b-jours');
+    await bouton(p, 'Habitudes').click(); await juste('9-habitudes'); // presque rien de noté
     await bouton(p, 'Aujourd\'hui').click();
     await bouton(p, 'Mes réglages').click(); await titre(p, 'Mes réglages'); assert.deepEqual(await mesurer(p), []);
     await defiler(p, 9999); await s('8-reglages');
+    return p;
+  };
+  essais[`habitudes bien remplies : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {
+    const j = exemple();
+    for (let d = 1; d <= 24; d++) j.fiches[`2027-01-${String(d).padStart(2, '0')}`] = { eau: 175, pas: 12000 + d, maj: 5 };
+    Object.assign(j.reglages, { eau: [{ le: '2026-12-28', v: 175 }], pas: [{ le: '2026-12-28', v: 9000 }] });
+    const p = await remplie(j, { l, ht, sombre });
+    await bouton(p, 'Habitudes').click(); assert.deepEqual(await mesurer(p), []);
+    const page = section(p, 2), hauteur = await page.evaluate((e) => e.scrollHeight);
+    for (let y = 0; y < hauteur; y += ht - 90) { await defiler(p, y); await photo(p, `h${l}-${y}`); }
+    // Aucun nombre ne sort de l'écran, même sur la dernière barre.
+    await defiler(p, 0);
+    for (const b of await page.locator('.graphe button').all()) {
+      await b.click();
+      const e = await b.locator('em').boundingBox();
+      assert.ok(e.x >= 2 && e.x + e.width <= l - 2, `${await b.getAttribute('aria-label')} dépasse`);
+    }
+    await bouton(p, '4 semaines').click(); assert.deepEqual(await mesurer(p), []); await photo(p, `h${l}-semaines`);
     return p;
   };
   essais[`mes jours bien remplis : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {

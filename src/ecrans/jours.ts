@@ -1,6 +1,6 @@
 // « Mes jours » : un calendrier qui s'allume, et mes dernières fiches. Un jour vide n'est ni compté ni montré du doigt.
 import { NIVEAUX, vignette } from '../dessins.ts';
-import { dessin, h, icone, jourComplet, moisEnLettres } from '../dom.ts';
+import { dessin, differer, h, icone, jourComplet, moisEnLettres } from '../dom.ts';
 import { compte, decalerMois, joursNotes, moisDe, semaines, versDate, type Fiche } from '../journal.ts';
 import { journal } from '../session.ts';
 
@@ -57,7 +57,5 @@ export function ecranJours(jour: string, place: Place | undefined, ouvrir: (jour
   if (place?.haut) requestAnimationFrame(() => { page.scrollTop = place.haut; });
 
   /** Se remet à jour un instant après le dernier changement de la fiche d'à côté. */
-  let minuterie: ReturnType<typeof setTimeout> | undefined;
-  const rafraichir = () => { clearTimeout(minuterie); minuterie = setTimeout(() => { if (page.isConnected) rendre(); }, 250); };
-  return { page, rafraichir };
+  return { page, rafraichir: differer(() => { if (page.isConnected) rendre(); }) };
 }

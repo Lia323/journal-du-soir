@@ -1,14 +1,15 @@
 import './style.css';
 import { lire } from './base.ts';
 import type { Cles, Octets } from './coffre.ts';
-import { h } from './dom.ts';
+import { h, teinter } from './dom.ts';
 import { ecranAccueil } from './ecrans/accueil.ts';
 import { ecranCreation, ecranFace, ecranInstaller, ecranVerrou } from './ecrans/entree.ts';
 import type { Place } from './ecrans/jours.ts';
 import { ecranJour } from './ecrans/recap.ts';
 import { ecranReglages } from './ecrans/reglages.ts';
+import { ecranSoir } from './ecrans/soir.ts';
 import { faceDisponible, faceEnCours } from './face.ts';
-import { jourCourant, jourReel } from './journal.ts';
+import { finitParUnVerset, jourCourant, jourReel } from './journal.ts';
 import { enregistrer, estOuverte, journal, ouvrirSession, surErreur, verrouiller } from './session.ts';
 import { cacher, decouvrir, preparerVoile } from './voile.ts';
 
@@ -19,6 +20,7 @@ let affiche = '';
 
 const montrer = (e: HTMLElement) => {
   for (const d of document.querySelectorAll('dialog')) d.remove(); // une fenêtre ouverte ne doit pas rester sur l'écran suivant
+  teinter(false);
   app.replaceChildren(e);
   window.scrollTo(0, 0);
 };
@@ -28,9 +30,13 @@ function accueil(place?: Place) {
   affiche = moment();
   montrer(ecranAccueil(jourCourant(), place, {
     reglages: () => montrer(ecranReglages(false, () => accueil(), () => refermer(false))),
-    ouvrir: (jour, d) => montrer(ecranJour(jour, !d, () => accueil(d))),
+    ouvrir: (jour, d) => montrer(ecranJour(jour, () => accueil(d), d ? undefined : () => finir(jour))),
+    verset: soir,
   }));
 }
+const soir = (jour: string) => montrer(ecranSoir(jour, () => accueil()));
+/** « C'est tout pour ce soir » : la première fois, la journée se finit par un verset. */
+const finir = (jour: string) => (finitParUnVerset(journal().reglages) && !journal().fiches[jour].verset ? soir(jour) : accueil());
 const reglerOuAccueil = () => (journal().reglages.prets ? accueil() : montrer(ecranReglages(true, () => accueil(), () => refermer(false))));
 
 async function ouvert(cles: Cles, brute: Octets) {

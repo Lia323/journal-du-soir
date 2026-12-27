@@ -20,13 +20,16 @@ export type Fiche = {
   theme?: Theme;
   question?: string;
   reponse?: string;
-  /** « C'est tout pour ce soir » a été touché. */
+  /** « Voir mon récap » a été touché. */
   rangee?: boolean;
+  /** Le verset lu ce soir-là, s'il y en a eu un : voir versets.ts. */
+  verset?: string;
   /** Date de la dernière modification, en millisecondes. */
   maj: number;
 };
 
-/** Un palier et le jour où il a commencé : on garde l'historique pour les graphiques. */
+export type Habitude = 'eau' | 'pas';
+/** Un palier et le jour où il commence : on garde l'historique pour les graphiques. */
 export type Palier = { le: string; v: number };
 
 export type Reglages = {
@@ -44,6 +47,10 @@ export type Reglages = {
   themes: Theme[];
   eau: Palier[];
   pas: Palier[];
+  /** « Pas encore » : le palier suivant n'est pas reproposé avant ce jour. */
+  attente: Partial<Record<Habitude, string>>;
+  /** Finir la journée par un verset, si la foi fait partie de mes thèmes. */
+  verset: boolean;
   /** Minutes en arrière-plan avant de redemander le code. */
   verrou: number;
   maj: number;
@@ -51,14 +58,13 @@ export type Reglages = {
 
 export type Journal = { v: 1; reglages: Reglages; fiches: Record<string, Fiche> };
 
-export const PALIERS_EAU = [50, 75, 100, 125, 150, 175, 200];
-export const PALIERS_PAS = [6000, 7000, 8000, 9000, 10000];
+export const PALIERS: Record<Habitude, number[]> = { eau: [50, 75, 100, 125, 150, 175, 200], pas: [6000, 7000, 8000, 9000, 10000] };
 
 export const journalNeuf = (jour = jourCourant()): Journal => ({
   v: 1,
   reglages: {
     prets: false, zones: [], anciennes: [], seances: [], cycle: false, debuts: [], themes: [],
-    eau: [{ le: jour, v: PALIERS_EAU[0] }], pas: [{ le: jour, v: PALIERS_PAS[0] }], verrou: 2, maj: 0,
+    eau: [{ le: jour, v: PALIERS.eau[0] }], pas: [{ le: jour, v: PALIERS.pas[0] }], attente: {}, verset: true, verrou: 2, maj: 0,
   },
   fiches: {},
 });
@@ -86,14 +92,15 @@ export function jourCourant(maintenant = new Date()): string {
 }
 /** La date affichée par le téléphone : entre minuit et 4 h, c'est déjà le lendemain de la fiche en cours. */
 export const jourReel = (maintenant = new Date()) => cleJour(maintenant);
+const lundiDe = (jour: string) => decaler(jour, -((versDate(jour).getDay() + 6) % 7));
 
 /* ---- mois (« 2027-01 ») ---- */
 export const moisDe = (jour: string) => jour.slice(0, 7);
 export const decalerMois = (mois: string, n: number) => { const [a, m] = mois.split('-').map(Number); return moisDe(cleJour(new Date(a, m - 1 + n, 1, 12))); };
 /** Les semaines d'un mois, du lundi au dimanche : la première et la dernière débordent sur les mois voisins. */
 export function semaines(mois: string): string[][] {
-  const premier = `${mois}-01`, L: string[][] = [];
-  for (let lundi = decaler(premier, -((versDate(premier).getDay() + 6) % 7)); moisDe(lundi) <= mois; lundi = decaler(lundi, 7))
+  const L: string[][] = [];
+  for (let lundi = lundiDe(`${mois}-01`); moisDe(lundi) <= mois; lundi = decaler(lundi, 7))
     L.push(Array.from({ length: 7 }, (_, k) => decaler(lundi, k)));
   return L;
 }
@@ -115,8 +122,49 @@ export function seanceProbable(j: Journal, jour: string): Seance {
   return (notee === undefined ? prevue(veille) : notee === 1) ? 2 : 0;
 }
 
+/* ---- habitudes : l'eau et les pas, un palier à la fois ---- */
+const enCours = (liste: Palier[], jour: string) => liste.filter((p) => p.le <= jour).at(-1) ?? liste[0];
 /** Le palier en cours à une date donnée. */
-export const palier = (liste: Palier[], jour: string) => (liste.filter((p) => p.le <= jour).at(-1) ?? liste[0]).v;
+export const palier = (liste: Palier[], jour: string) => enCours(liste, jour).v;
+/** Un changement déjà décidé, qui commence demain. */
+export const palierPrevu = (liste: Palier[], jour: string) => liste.find((p, i) => i > 0 && p.le > jour)?.v;
+/** Un nouveau palier commence le lendemain : ce qui est fait aujourd'hui reste fait. Choisir le palier en cours annule le changement prévu. */
+export function changerPalier(liste: Palier[], jour: string, v: number): Palier[] {
+  const passes = liste.filter((p, i) => !i || p.le <= jour);
+  return v === palier(passes, jour) ? passes : [...passes, { le: decaler(jour, 1), v }];
+}
+
+/** Les 7 derniers jours, celui-ci compris. */
+export const septJours = (jour: string) => Array.from({ length: 7 }, (_, k) => decaler(jour, k - 6));
+/** Les dernières semaines, du lundi au dimanche. Celle en cours s'arrête à ce jour. */
+export const dernieresSemaines = (jour: string, n = 4) => Array.from({ length: n }, (_, s) =>
+  Array.from({ length: 7 }, (_, k) => decaler(lundiDe(jour), 7 * (s - n + 1) + k)).filter((d) => d <= jour));
+/** Seuls les jours notés comptent : un jour vide n'est pas un zéro. */
+export function moyenne(valeurs: (number | undefined)[]): number {
+  const notees = valeurs.filter((v) => !!v) as number[];
+  return notees.length ? notees.reduce((a, b) => a + b, 0) / notees.length : 0;
+}
+
+/**
+ * Le bon moment pour parler du palier suivant, en ne regardant que les jours passés à celui-ci.
+ * Eau : il est tenu 5 jours sur 7. Pas : il l'est en moyenne sur une semaine entière, dont au moins 5 jours notés.
+ * Sans suivant, c'est que je tiens le dernier palier.
+ */
+export function palierPropose(j: Journal, quoi: Habitude, jour: string): { suivant?: number; tenus: number } | null {
+  const liste = j.reglages[quoi], { v: ici, le } = enCours(liste, jour);
+  const jours = septJours(jour).filter((d) => d >= le);
+  const notes = jours.map((d) => j.fiches[d]?.[quoi] ?? 0).filter(Boolean), tenus = notes.filter((v) => v >= ici).length;
+  if (quoi === 'eau' ? tenus < 5 : jours.length < 7 || notes.length < 5 || moyenne(notes) < ici) return null;
+  const suivant = PALIERS[quoi].find((v) => v > ici);
+  return palierPrevu(liste, jour) || (suivant && jour < (j.reglages.attente[quoi] ?? '')) ? null : { suivant, tenus };
+}
+
+/** La journée se finit par un verset si je le veux bien, et seulement si la foi fait partie de mes thèmes. */
+export const finitParUnVerset = (r: Reglages) => r.verset && r.themes.includes('foi');
+
+/** Ce que le paysage d'un jour raconte. */
+export const pourLeDessin = (r: Reglages, jour: string, f?: Fiche) =>
+  ({ energie: f?.energie, eau: f?.eau ?? 0, palierEau: palier(r.eau, jour), pas: f?.pas ?? 0, palierPas: palier(r.pas, jour) });
 
 /* ---- fiches ---- */
 /** Un seul mot suffit, ou juste l'énergie. L'eau et les pas seuls ne font pas une fiche, mais restent notés. */

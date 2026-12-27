@@ -1,7 +1,7 @@
 // La session ouverte : le journal lisible n'existe qu'ici, en mémoire, et disparaît au verrouillage.
 import { ecrire, lire, remplacerJournal } from './base.ts';
 import { chiffrer, cleDonnees, dechiffrer, type Cles, type Octets } from './coffre.ts';
-import { journalNeuf, migrer, reunir, type Journal } from './journal.ts';
+import { journalNeuf, migrer, reunir, type Fiche, type Journal, type Reglages } from './journal.ts';
 
 type Session = { cles: Cles; brute: Octets; cle: CryptoKey; journal: Journal; rev: number };
 let s: Session | null = null;
@@ -47,6 +47,19 @@ export function modifie() {
   sale = true;
   clearTimeout(minuterie);
   minuterie = setTimeout(enregistrer, 400);
+}
+
+/** Garde un changement dans la fiche d'un jour, sans toucher au reste. */
+export function noter(jour: string, p: Partial<Fiche>): Fiche {
+  const { fiches } = journal();
+  fiches[jour] = { ...fiches[jour], ...p, maj: Date.now() };
+  modifie();
+  return fiches[jour];
+}
+/** Garde un changement dans mes réglages. */
+export function regler(p: Partial<Reglages>) {
+  Object.assign(journal().reglages, p, { maj: Date.now() });
+  modifie();
 }
 
 /** Enregistre tout de suite s'il reste quelque chose à garder. */

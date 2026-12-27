@@ -8,7 +8,7 @@
   --carte: #ffffffc4; --carte-choisie: #fff; --ligne: #3f4a5838;
   --accent: #3f6f9f; --sur-accent: #fff; --onglet: #ffdac8; --soleil: #ff9f73;
   --colline-a: #cadcf0; --colline-b: #b4d1ee; --point: #3f6f9f; --lac: #8fc0ee; --reflet: #fff;
-  --tronc: #6d8db0; --feuilles: #8fb8e0; --feuilles-ombre: #74a2cf;
+  --tronc: #6d8db0; --feuilles: #8fb8e0; --feuilles-ombre: #74a2cf; --eau: #2f6ba8; --eau-verre: #5b9ad6; --pas: #b9592f;
   --ciel-haut: #cfe2f5; --ciel-bas: #ffece2;
 }
 [data-e='1'] { --ciel-haut: #c3cfec; --ciel-bas: #f9dde0; }
@@ -22,7 +22,7 @@
     --carte: #ffffff1c; --carte-choisie: #ffffff33; --ligne: #eef2f640;
     --accent: #a9cdf0; --sur-accent: #24344a; --onglet: #edc3b1; --soleil: #ffd5c2;
     --colline-a: #40587a; --colline-b: #4a6685; --point: #cfe2f5; --lac: #7fb0de; --reflet: #cfe2f5;
-    --tronc: #2f4560; --feuilles: #3f5c7d; --feuilles-ombre: #34506f;
+    --tronc: #2f4560; --feuilles: #3f5c7d; --feuilles-ombre: #34506f; --eau: #8fc0ee; --eau-verre: #4d84bd; --pas: #f3b79c;
     --ciel-haut: #34485f; --ciel-bas: #57566c;
   }
   [data-e='1'] { --ciel-haut: #2f3a57; --ciel-bas: #66546b; }
@@ -54,6 +54,7 @@ svg { display: block; flex: none; }
 .colline-a { fill: var(--colline-a); } .colline-b { fill: var(--colline-b); } .colline-c { fill: var(--peche); }
 .tronc { fill: var(--tronc); } .feuilles { fill: var(--feuilles); } .feuilles-ombre { fill: var(--feuilles-ombre); }
 .point { fill: var(--point); } .point.vide { opacity: .2; }
+.cheminee { fill: #6a9fd0; } .mur { fill: #fff8e6; } .mur-ombre { fill: #f3e3b8; } .toit { fill: #3f6f9f; } .coeur { fill: #f2a7ba; }
 .lac { fill: var(--lac); } .reflet { stroke: var(--reflet); stroke-width: 2.5; stroke-linecap: round; opacity: .7; }
 svg text { font-family: Nunito, system-ui, sans-serif; font-weight: 800; fill: var(--encre); } svg text.sur-lac { fill: #24344a; }
 
@@ -72,7 +73,7 @@ svg text { font-family: Nunito, system-ui, sans-serif; font-weight: 800; fill: v
 /* ---- boutons ---- */
 .gros { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border-radius: 27px; padding: 8px 18px; margin-top: 22px; background: var(--accent); color: var(--sur-accent); font-weight: 800; font-size: 18px; line-height: 1.2; }
 .gros.peche { background: #ffdac8; color: #3f4a58; } .gros.doux { background: var(--carte); color: var(--encre); }
-.nuit .gros:not(.peche) { color: #24344a; }
+.nuit .gros:not(.peche, .doux) { color: #24344a; }
 .petit { min-height: 50px; padding: 0 18px; border-radius: 25px; background: var(--accent); color: var(--sur-accent); font-weight: 800; }
 .lien { min-height: 44px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
 .rond { position: absolute; right: 14px; top: 14px; width: 46px; height: 46px; border-radius: 50%; background: var(--carte); display: grid; place-items: center; }
@@ -167,6 +168,51 @@ input[type='date'] { text-align: start; } input::-webkit-date-and-time-value { t
 .voisines button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; padding: 4px 8px; border-radius: 25px; background: var(--bleu); font-size: 16px; font-weight: 800; line-height: 1.15; } .voisines button:disabled { opacity: .4; }
 .recap .fin { padding-top: 18px; } .recap .fin .gros { margin: 4px 0 10px; }
 
+/* ---- la nuit tombée : des calques posés sur le ciel et la terre du jour ---- */
+.calque { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ciel-jour { background: linear-gradient(var(--ciel-haut), var(--ciel-bas) 78%); } .couchant { background: linear-gradient(#8d8fc6, #f3a98f 58%, #ffd3a8 78%); }
+.ciel-nuit { background: linear-gradient(#17223a, #35426a 55%, #665d85 82%); } .etoiles { fill: #fff; }
+.lune { position: absolute; left: 6%; top: -32px; width: 34px; height: 34px; color: #fff1d6; }
+.horizon { position: absolute; left: 0; right: 0; bottom: 0; aspect-ratio: 390 / 196; } .terre { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.astre { position: absolute; width: calc(100% * 120 / 390); left: calc((var(--x) - 60) / 390 * 100%); top: calc((var(--y) - 294) / 196 * 100%); transform: translateY(calc((355 - var(--y)) / 120 * 100%)); }
+.nocturne { --colline-a: #46567d; --colline-b: #35456a; --peche: var(--nuit); --tronc: #1e2a41; --feuilles: #3f5479; --feuilles-ombre: #324566; --point: #ffe2ae; --lac: #5b7fae; --reflet: #dfe9f7; }
+.nocturne .cheminee { fill: #35456a; } .nocturne .mur { fill: #8290b3; } .nocturne .mur-ombre { fill: #6d7ba0; } .nocturne .toit { fill: #26344f; } .lumiere path { fill: #ffe2ae; }
+.soir, .muette.nuit, .muette.nuit ~ .nuit { --nuit: #26344f; }
+
+/* ---- la fin de la journée ---- */
+.scene { position: relative; min-height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--nuit); color: #eef2f6; --encre: #eef2f6; --titre: #ffd5c2; text-align: center; text-wrap: balance; }
+.ciel { position: relative; flex: 1 0 auto; display: grid; align-content: center; padding: clamp(12px, 2.8vh, 24px) 22px calc(50.3% - 18px); } .parole { position: relative; }
+.parole h1 { font-size: clamp(22px, 3.2vh, 27px); color: var(--encre); }
+.parole blockquote { display: grid; gap: .3em; margin: clamp(14px, 2.6vh, 26px) 0 0; font-size: clamp(20px, 3.1vh, 27px); line-height: 1.3; font-weight: 700; color: var(--titre); } .parole .long { font-size: clamp(18px, 2.5vh, 22px); }
+.reference { margin-top: 12px; font-size: 16px; font-weight: 700; }
+.priere { position: relative; padding: 0 22px calc(24px + env(safe-area-inset-bottom)); } .priere h2 { font-size: 21px; margin-bottom: 6px; } .priere .gros { margin-top: clamp(10px, 1.9vh, 16px); }
+
+@media (max-height: 700px) { .scene .lune { display: none; } }
+
+/* ---- habitudes ---- */
+.titre .segments { background: var(--bleu); }
+.habitude { --couleur: var(--eau); --derriere: var(--lac-doux); } .habitude.creme { --couleur: var(--pas); --derriere: var(--creme); }
+.jauge { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 18px; align-items: center; margin-top: 14px; } .jauge > svg { width: 104px; height: 138px; }
+.jauge strong { display: block; margin-bottom: 4px; font-size: 46px; line-height: 1; font-weight: 800; color: var(--titre); white-space: nowrap; } .jauge .verser { margin-top: 14px; }
+.verre .fond { fill: var(--carte); } .verre .lac { fill: var(--lac); } .verre .fond-eau { fill: var(--eau-verre); } .verre .reflet-verre { fill: #fff; opacity: .18; }
+.verre .bord { fill: none; stroke: var(--point); stroke-width: 3.5; stroke-linejoin: round; }
+.traces { fill: var(--pas); }
+.graphe { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 176px; margin-top: 22px; }
+.graphe button { display: grid; grid-template-rows: minmax(0, 1fr) 26px; font-size: 14px; font-weight: 700; } .graphe button:disabled { opacity: 1; } .graphe button:disabled .nom { opacity: .7; }
+.graphe .nom { align-self: end; white-space: nowrap; } .piste { position: relative; }
+.piste i { position: absolute; bottom: 0; left: calc(50% - 11px); width: 22px; border-radius: 5px 5px 0 0; background: var(--couleur); opacity: .75; }
+.piste em { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); display: none; padding: 0 5px; border-radius: 7px; background: var(--derriere); font-style: normal; font-weight: 800; font-size: 15px; white-space: nowrap; }
+.graphe [aria-pressed='true'] i { opacity: 1; } .graphe [aria-pressed='true'] em { display: block; } .graphe [aria-pressed='true'] .nom { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.cible { position: absolute; left: 0; right: 0; height: 2px; opacity: .75; }
+.cible, .legende::before { background: repeating-linear-gradient(90deg, var(--encre) 0 5px, transparent 5px 9px); }
+.legende { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; font-weight: 700; } .legende::before { content: ''; width: 23px; height: 2px; opacity: .75; }
+.marches { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; align-items: end; margin-top: 14px; }
+.marches span { display: grid; gap: 4px; text-align: center; font-size: 14px; font-weight: 700; line-height: 1.1; } .marches i { border-radius: 8px 8px 0 0; background: var(--carte); }
+.marches .passee i { background: var(--couleur); opacity: .5; } .marches .ici i { background: var(--couleur); } .marches .ici { font-weight: 800; }
+.proposition { margin-top: 18px; padding: 16px; border-radius: 20px; background: var(--carte); }
+.petit.doux { background: none; color: var(--encre); box-shadow: inset 0 0 0 2px var(--ligne); }
+.marches ~ .aide { margin-top: 14px; } .habitude > .lien { display: block; margin-top: 4px; }
+
 /* ---- entrée ---- */
 .entree .decor { aspect-ratio: 390 / 205; min-height: 205px; overflow: hidden; } .entree .decor svg { width: 100%; height: 100%; }
 .entree .bloc { flex: 1 0 auto; background: var(--peche); padding: 6px 20px calc(30px + env(safe-area-inset-bottom)); }
@@ -177,18 +223,27 @@ input[type='date'] { text-align: start; } input::-webkit-date-and-time-value { t
 .etapes .rond { position: static; width: 50px; height: 50px; } .etapes .rond svg { width: 26px; height: 26px; }
 .note { padding: 14px 16px; border-radius: 18px; background: var(--carte); font-weight: 700; }
 .titre { padding: 24px 18px 18px; } .titre p { margin-top: 6px; }
-.bande > h3 { margin-top: 26px; }
+.bande > h3, .option > h3 { margin-top: 26px; }
 
 /* ---- fenêtres et messages ---- */
 .fenetre { width: min(360px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; border: 0; border-radius: 26px; padding: 24px; margin: auto; color: var(--encre); background: var(--fond); } .fenetre::backdrop { background: #24344a99; }
-.fenetre h2 + p { margin-top: 8px; } .fenetre .gros { margin-top: 12px; } .fenetre .lien { display: block; margin: 8px auto 0; }
+.fenetre h2 + p { margin-top: 8px; } .fenetre .mots { margin-top: 14px; } .fenetre .mots button[aria-pressed='false'] { background: var(--bleu); } .fenetre .gros { margin-top: 12px; } .fenetre .lien { display: block; margin: 8px auto 0; }
 .bandeau { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 436px; margin: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 14px 14px 18px; border-radius: 22px; background: #24344a; color: #eef2f6; font-size: 16px; } .bandeau .petit { background: #ffdac8; color: #3f4a58; min-height: 44px; }
 /* une fenêtre passe toujours au-dessus du reste, même du voile : on la cache avec lui */
 body:has(#voile:not([hidden])) .fenetre { visibility: hidden; }
+body.nuit-tombee { background: #17223a; } .nuit-tombee #voile { background: linear-gradient(#17223a, #665d85); color: #eef2f6; --titre: #ffd5c2; }
 /* tant que le doigt est posé, le voile laisse passer le toucher vers le bouton qu'il recouvre */
 #voile { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 6px; text-align: center; background: linear-gradient(var(--lac-doux), var(--peche)); pointer-events: none; }
 #voile p:first-child { font-size: 34px; font-weight: 800; color: var(--titre); } #voile p + p { visibility: hidden; font-weight: 700; }
 #voile[data-reste] { pointer-events: auto; cursor: pointer; } #voile[data-reste] p + p { visibility: visible; transition: visibility 0s .8s; }
 @media (prefers-reduced-motion: no-preference) {
+  .piste i { transition: height .4s; } .verre .niveau { transition: transform .6s; }
+  .anime .astre { animation: coucher 3.4s cubic-bezier(.5, 0, .8, .7) backwards; } @keyframes coucher { from { transform: none; } }
+  .anime .couchant { animation: paraitre 1.8s .2s backwards; } .anime .ciel-nuit, .anime .nocturne { animation: paraitre 2.6s 1.9s backwards; }
+  .anime .lune, .anime .etoiles g { animation: paraitre 1.4s 3.4s backwards; } .anime .etoiles g:nth-child(2) { animation-delay: 3.8s; } .anime .etoiles g:nth-child(3) { animation-delay: 4.2s; } .anime .etoiles g:nth-child(4) { animation-delay: 4.6s; }
+  .anime .nocturne .point { animation: paraitre .5s calc(2.8s + var(--k) * .1s) backwards; } .anime .lumiere { animation: paraitre 1.2s 4.5s backwards; }
+  .anime .tour { animation: arriver .9s calc(3.4s + var(--k) * .75s) backwards; }
+  @keyframes paraitre { from { opacity: 0; } } @keyframes arriver { from { opacity: 0; transform: translateY(12px); } }
+  .lumiere circle { animation: respirer 5s ease-in-out infinite alternate; } @keyframes respirer { from { opacity: .55; } }
   .recap .soleil { animation: lever 1s cubic-bezier(.2, .9, .3, 1) both; } @keyframes lever { from { transform: translateY(90px); opacity: 0; } }
   .mots button, .segments button, .semaine button, .energies button { transition: background-color .15s, color .15s; } }
