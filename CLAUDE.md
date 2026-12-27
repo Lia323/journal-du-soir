@@ -52,6 +52,10 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 **Pause jusqu'au 10 janvier 2027** (décidée le 27/12/2026, le mode avion une fois réglé) : on ne touche plus à Lueur pendant deux semaines, pour voir à l'usage ce qui manque vraiment.
 
+### Idées à trier le 10 janvier 2027
+Celles qui viennent pendant la pause se notent ici au fur et à mesure, en une phrase et sans détail personnel (ce dépôt est public). On n'en construit aucune avant cette date : ce jour-là, on les trie ensemble.
+- (rien pour l'instant)
+
 ## Mode avion
 - 27/12/2026, sur l'iPhone : la version 1.0.0 ne s'ouvrait pas, la 1.0.1 s'ouvre. **Pourquoi la première échouait n'est pas prouvé.** Sur ordinateur elle s'ouvrait déjà, même après avoir tué le navigateur et l'avoir relancé sans réseau, dans Chromium et dans deux générations du moteur de Safari (WebKitGTK 2.52 et 2.54), y compris en venant des versions 0.5, 0.6 et 1.0.0.
 - Ce qui peut l'expliquer : la copie n'était pas encore rangée (le seul échec reproduit : appli fermée avant la fin du premier rangement) ; l'alerte de l'iPhone sur le mode avion, posée par-dessus Lueur ; Face ID seul qui ne répond pas ; un défaut propre à l'iPhone.
