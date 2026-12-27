@@ -48,18 +48,18 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
 4. Sauvegarde. **En ligne, essayée sur l'iPhone : le fichier s'enregistre et se rouvre.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
 5. Écriture guidée. **En ligne, à essayer sur l'iPhone.**
-6. Sans internet, et les nouvelles versions qui s'annoncent. **En ligne. Le premier essai sur l'iPhone en mode avion n'a pas marché : voir « Mode avion ».**
+6. Sans internet, et les nouvelles versions qui s'annoncent. **En ligne, essayée sur l'iPhone : Lueur s'ouvre en mode avion (version 1.0.1).**
 
-Ensuite, une pause (décidée le 27/12/2026) : une fois le mode avion réglé, on ne touche plus à Lueur pendant deux semaines, pour voir à l'usage ce qui manque vraiment. Noter ici la date de fin dès que c'est confirmé.
+**Pause jusqu'au 10 janvier 2027** (décidée le 27/12/2026, le mode avion une fois réglé) : on ne touche plus à Lueur pendant deux semaines, pour voir à l'usage ce qui manque vraiment.
 
 ## Mode avion
-- 27/12/2026, version 1.0.0, sur l'iPhone : Lueur ne s'ouvre pas. **La cause n'est pas prouvée.** Sur ordinateur elle s'ouvre, même après avoir tué le navigateur et l'avoir relancé sans réseau, dans Chromium et dans deux générations du moteur de Safari (WebKitGTK 2.52 et 2.54), y compris en venant des versions 0.5, 0.6 et 1.0.0.
+- 27/12/2026, sur l'iPhone : la version 1.0.0 ne s'ouvrait pas, la 1.0.1 s'ouvre. **Pourquoi la première échouait n'est pas prouvé.** Sur ordinateur elle s'ouvrait déjà, même après avoir tué le navigateur et l'avoir relancé sans réseau, dans Chromium et dans deux générations du moteur de Safari (WebKitGTK 2.52 et 2.54), y compris en venant des versions 0.5, 0.6 et 1.0.0.
 - Ce qui peut l'expliquer : la copie n'était pas encore rangée (le seul échec reproduit : appli fermée avant la fin du premier rangement) ; l'alerte de l'iPhone sur le mode avion, posée par-dessus Lueur ; Face ID seul qui ne répond pas ; un défaut propre à l'iPhone.
 - L'alerte : à chaque ouverture, Safari contacte lui-même le site (connexion, page, `sw.js`), même quand la copie suffit. La page ne peut pas l'en empêcher. Il faut fermer l'alerte : Lueur est derrière.
 - Version 1.0.1 : si la copie n'a pas pu se ranger, Lueur réessaie toute seule tant qu'elle est ouverte. Sans réseau, elle ne demande plus rien d'elle-même. La ligne en bas des réglages dit où en est la copie.
 - Essayé, puis écarté : les chemins directs vers la copie (`addRoutes`, Safari 27), qui éviteraient l'alerte. Dans les deux moteurs, après une vraie fermeture et sans réseau, la page ne se retrouvait plus dans la copie. Ne pas y revenir sans un vrai iPhone pour essayer.
 - Pour vérifier l'ouverture sans réseau, recharger la page ne prouve rien : il faut quitter le navigateur, puis le relancer.
-- Si ça échoue encore : regarder une capture de ce qui s'affiche en mode avion, la ligne en bas des réglages, et la version d'iOS.
+- Si ça recommence : regarder une capture de ce qui s'affiche en mode avion, la ligne en bas des réglages, et la version d'iOS.
 
 ## Technique
 - Vite + TypeScript, sans bibliothèque d'interface. Police Nunito incluse dans l'appli.
@@ -94,9 +94,9 @@ Ensuite, une pause (décidée le 27/12/2026) : une fois le mode avion réglé, o
 - Ce qu'on fait : l'écran de fin (« Ma fiche est rangée ») ne montre aucun mot ni chiffre de la fiche, et le voile se lève dès que le doigt part du bas de l'écran. **Vérifié sur l'iPhone : on ne lit plus la fiche.** Garder ces deux protections dans les prochains écrans.
 
 ## Essayé sur l'iPhone
-- Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant, sauvegarde dans l'app Fichiers et sa relecture : ça marche.
+- Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant, sauvegarde dans l'app Fichiers et sa relecture, ouverture en mode avion : ça marche.
 - Le coucher de soleil et les graphiques : validés tels quels, à garder.
 
 ## Ce qui n'a pas pu être testé
 - Sur un vrai iPhone : la couleur de la barre du haut quand la nuit tombe. (Essayée sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
-- Sur un vrai iPhone : l'ouverture en mode avion de la version 1.0.1, avec Face ID et avec le code, puis l'annonce d'une nouvelle version. (Essayées sur ordinateur dans Chromium et dans WebKit, en coupant le site.)
+- Sur un vrai iPhone : l'annonce d'une nouvelle version, et Face ID en mode avion (l'appli s'ouvre, mais on ne sait pas si c'était avec Face ID ou avec le code). (Essayées sur ordinateur dans Chromium et dans WebKit, en coupant le site.)
