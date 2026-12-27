@@ -105,7 +105,7 @@ input[type='date'] { text-align: start; } input::-webkit-date-and-time-value { t
 
 /* ---- fiche du jour ---- */
 .tete { position: relative; aspect-ratio: 390 / 286; min-height: 286px; overflow: hidden; } .tete > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tete-texte { position: absolute; left: 18px; top: 8px; } .tete-texte > div { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 18px; } .tete h1 { font-size: 38px; }
+.tete-texte { position: absolute; left: 18px; top: 8px; } .tete-texte > div { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 18px; } .tete h1 { font-size: 36px; }
 .puce { display: flex; align-items: center; min-height: 44px; } .puce span { display: flex; align-items: center; gap: 5px; padding: 3px 12px 3px 9px; border-radius: 17px; background: var(--carte); font-weight: 800; font-size: 16px; }
 .energies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .energies button { border-radius: 18px; overflow: hidden; background: var(--carte); font-weight: 700; padding-bottom: 9px; border: 3px solid transparent; }

@@ -65,6 +65,13 @@ const mesurer = (p) => p.evaluate(() => {
   }
   return [...new Set(r)];
 });
+/** Le texte posé sur le paysage ne touche ni le soleil, ni ce qui est écrit dans le dessin. */
+const chevauche = (p) => p.evaluate(() => {
+  const place = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const textes = [...document.querySelectorAll('.tete h1, .affiche h1, .affiche-texte b, .affiche-texte .fort')].map((e) => [e.textContent, place(e)]);
+  const dessins = [...document.querySelectorAll('.tete .soleil circle:last-child, .affiche .soleil circle:last-child, .affiche text')].map((e) => [e.textContent || 'soleil', e.getBoundingClientRect()]);
+  return textes.flatMap(([t, a]) => dessins.filter(([, b]) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map(([d]) => `« ${t} » touche « ${d} »`));
+});
 async function creer(p, code = CODE) {
   await titre(p, 'Mon code');
   await p.fill('#code-1', code);
@@ -421,6 +428,22 @@ for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, t
     await bouton(p, 'C\'est tout pour ce soir').click(); await titre(p, 'Ma 1re fiche est rangée'); assert.deepEqual(await mesurer(p), []); await s('7-rangee');
     await bouton(p, 'Mes réglages').click(); await titre(p, 'Mes réglages'); assert.deepEqual(await mesurer(p), []);
     await p.locator('main').evaluate((e) => e.scrollTo(0, 9999)); await s('8-reglages');
+    return p;
+  };
+}
+
+for (const l of [375, 390, 430]) {
+  essais[`le texte évite le soleil, même avec de longs mots : ${l} px`] = async () => {
+    const p = await neuve({ l, heure: new Date('2027-09-30T22:05:00+02:00') });
+    await creer(p); await bouton(p, 'C\'est prêt').click(); await titre(p, '30 septembre');
+    await p.fill('#humeur', 'Reconnaissante'); await p.fill('#sommeil', 'interminablement'); await p.fill('#pas', '12500');
+    for (const e of ['Basse', 'Moyenne', 'Haute']) {
+      await bouton(p, e).click();
+      assert.deepEqual(await chevauche(p), [], `fiche, énergie ${e}`); await photo(p, `s${l}-${e}-fiche`);
+      await bouton(p, 'C\'est tout pour ce soir').click(); await p.locator('.affiche').waitFor();
+      assert.deepEqual(await chevauche(p), [], `affiche, énergie ${e}`); await photo(p, `s${l}-${e}-affiche`);
+      await bouton(p, 'Modifier ma fiche').click();
+    }
     return p;
   };
 }

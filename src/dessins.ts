@@ -45,8 +45,9 @@ export const horizon = () => dessin(`<svg data-e="1" viewBox="0 176 390 196" pre
 /** affiche : la version du soir, avec les chiffres écrits dans le dessin. */
 export function paysage(o: Jour, affiche = false) {
   const e = o.energie ?? 0;
-  const x = (affiche ? [0, 236, 292, 286] : [0, 240, 276, 296])[e];
-  const y = (affiche ? [0, 258, 172, 96] : [0, 264, 226, 188])[e];
+  // À droite de la date et des mots, même les plus longs (vérifié dans tests/parcours.mjs).
+  const x = (affiche ? [0, 292, 292, 286] : [0, 240, 304, 302])[e];
+  const y = (affiche ? [0, 256, 172, 96] : [0, 271, 228, 188])[e];
   const re = Math.min(1, o.eau / o.palierEau);
   const faits = Math.round(Math.min(1, o.pas / o.palierPas) * 17);
   const role = affiche

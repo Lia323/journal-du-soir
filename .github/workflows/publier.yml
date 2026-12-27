@@ -46,3 +46,15 @@ jobs:
     steps:
       - id: deploiement
         uses: actions/deploy-pages@v5
+      - name: La page répond-elle vraiment ?
+        env:
+          ADRESSE: ${{ steps.deploiement.outputs.page_url }}
+        run: |
+          for essai in $(seq 12); do
+            if page=$(curl -fsS "$ADRESSE") && grep -q '<title>Lueur</title>' <<< "$page"; then
+              script=$(grep -o 'assets/[^"]*\.js' <<< "$page" | head -1)
+              curl -fsS -o /dev/null "$ADRESSE$script" && echo "En ligne : $ADRESSE" && exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::La page ne répond pas à $ADRESSE"; exit 1
