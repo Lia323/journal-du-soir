@@ -1,0 +1,45 @@
+{
+ "code": "une phrase à retenir",
+ "question": "Aujourd'hui, mon corps m'a permis de…",
+ "contenu": {
+  "cles": {
+   "o": {
+    "v": {
+     "v": 1
+    },
+    "moi": {
+     "u8": "7jkjWYWzGLvH3pS2sOp0vw=="
+    },
+    "code": {
+     "o": {
+      "sel": {
+       "u8": "YQQ93iMPyemt5Et1ZrsU3Q=="
+      },
+      "tours": {
+       "v": 1000000
+      },
+      "iv": {
+       "u8": "n9OnvbcKVqMbfYi0"
+      },
+      "data": {
+       "ab": "qMDh2TrtU0gT2+jf++EK2lqBUV6krfhZ0fPWsfkophtnx0VuyCh6FbFjd5afHcXq"
+      }
+     }
+    }
+   }
+  },
+  "journal": {
+   "o": {
+    "iv": {
+     "u8": "w0fAx3/iBSeFw6oW"
+    },
+    "data": {
+     "ab": "x39i6b39nYM5TFDDCPmCJCmGzoF+cVl6jgKptEbhSWhM6xG8Ot9hbg2qPI6iqD+P1JmAzzmNL9uj8CotrhIzdQUxoQ0xCF9QJ63nceE9sfAPePyulbV++/7R5lCHSQ8tmPxQEfy5nk/6yAGYi2NrBLbHkWVm67dmtsGTUX7tJWEEkTzuKvn7ql1C9qARqVr8h3x2ltYfRHXXuEyOagnxEh5nEjYWrRiA4h1M17r93aJVf0E3F9a306itP2dkn5CYsITsbURu485DHyLI2TzFn5Fw1tNKG1maYw1YiIbc347+LmQaudFxJIM3xyear2FflElsqQLIzu3xYHCZ6m2f2veqdibySM5CakPbACikVRXaoOiRulBInO+mwx9oeu93kZAXlQwslZnzOzcG9GfwRals52UwNYnmQolbc9uIjv7+lb79O7nFD8hQ5B4WvEXnwTwmPJF7fvNe/pW9ve4TE/CxgRJMCbejPuNOuGX4NydOCATpkR9pLCv0aUgBnuj79FSVQbI+w4okguM+pWGp8LLi14EcLyypxLzuoOWDOn96dhAZErOuoJKnKruD3XZ7hYE5dZxMOzrZI1rg/M2eVEWe4J9qEupYvPHgYTOHlpucPzdHhZO+JldiBF9jj1Ga8/1VosPtz/FZOIpi32RFq0A5GjCo0+HrW/4gt9sQ/IXuJ7AjkzdyFTMXVeSP8YVRrqb8Et55//k3C+2QHujahuIQBwAgHO1UsIPZJ6bHKkDx3S9Uz0oL/cMFyGTOqAPnF3f6ckOp+8Vur/yZBw3gkVKflefNoQzsZNW3phsiKKcO6pzVTUCTHBkT2/8EG0L0hx6UP8QoKWmNV5F+JlqCzVGw2ZVpWGFOIAQXecp6YIVsJZ+7XTrWCd95PwKc7c8uqg7t0+qO07kjf7VqKvUemCffRMmNOBYwSaLfNzuAVyv6WLGXVjWmLW0iHLH0C2ObJ8SE99zTk54pZtJ7wXJoYlA54GY="
+    },
+    "rev": {
+     "v": 1
+    }
+   }
+  }
+ }
+}

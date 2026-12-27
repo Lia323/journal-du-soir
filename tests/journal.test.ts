@@ -13,6 +13,31 @@ test('la fiche de la veille reste ouverte jusqu\'à 4 h', () => {
   assert.equal(j.jourCourant(new Date(2027, 0, 1, 1, 0)), '2026-12-31');
 });
 
+test('entre minuit et 4 h, la date du téléphone a un jour d\'avance sur la fiche', () => {
+  const nuit = new Date(2027, 2, 12, 1, 30), soir = new Date(2027, 2, 12, 22, 0);
+  assert.deepEqual([j.jourCourant(nuit), j.jourReel(nuit)], ['2027-03-11', '2027-03-12']);
+  assert.deepEqual([j.jourCourant(soir), j.jourReel(soir)], ['2027-03-12', '2027-03-12']);
+  // Le premier jour compte : du 4 au 12, cela fait 9 jours.
+  assert.equal(j.jourCycle(['2027-03-04'], '2027-03-04'), 1);
+  assert.equal(j.jourCycle(['2027-03-04'], j.jourCourant(nuit)), 8);
+  assert.equal(j.jourCycle(['2027-03-04'], j.jourReel(nuit)), 9);
+});
+
+test('les semaines d\'un mois vont du lundi au dimanche', () => {
+  const s = j.semaines('2027-01'); // commence un vendredi
+  assert.equal(s.length, 5);
+  assert.deepEqual([s[0][0], s[0][4], s[0][6], s[4][6]], ['2026-12-28', '2027-01-01', '2027-01-03', '2027-01-31']);
+  assert.equal(j.semaines('2027-02').length, 4); // du lundi 1er au dimanche 28
+  assert.equal(j.semaines('2027-08').length, 6); // le 1er est un dimanche
+  for (const m of ['2026-12', '2027-03', '2027-10', '2028-02']) {
+    const jours = j.semaines(m).flat();
+    assert.ok(j.semaines(m).every((x) => x.length === 7 && j.versDate(x[0]).getDay() === 1));
+    assert.equal(new Set(jours).size, jours.length); // aucun jour en double, même au changement d'heure
+    assert.equal(jours.filter((d) => j.moisDe(d) === m).length, new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate());
+  }
+  assert.deepEqual([j.decalerMois('2027-01', -1), j.decalerMois('2026-12', 1), j.decalerMois('2027-03', -14)], ['2026-12', '2027-01', '2026-01']);
+});
+
 test('décaler et compter les jours, même au changement d\'heure', () => {
   assert.equal(j.decaler('2027-02-28', 1), '2027-03-01');
   assert.equal(j.decaler('2027-03-28', -1), '2027-03-27');
@@ -50,6 +75,28 @@ test('un seul mot suffit, mais l\'eau et les pas seuls ne font pas une fiche', (
   assert.equal(j.compte({ maj: 1, energie: 1 }), true);
 });
 
+test('les jours qui ont une fiche, dans l\'ordre', () => {
+  const x = vide();
+  x.fiches = { '2027-01-03': { bien: 'a', maj: 1 }, '2026-12-31': { energie: 2, maj: 1 }, '2027-01-02': { eau: 50, maj: 1 } };
+  assert.deepEqual(j.joursNotes(x), ['2026-12-31', '2027-01-03']);
+});
+
+test('arrêter de suivre une zone n\'efface ni son mot ni son nom', () => {
+  const x = vide(), orteil = { id: 'z1', nom: 'Orteil', accord: 'ms' as const }, coude = ZONES.find((z) => z.id === 'coude')!;
+  x.reglages.zones = [orteil, coude];
+  x.fiches['2027-01-01'] = { zones: { coude: 'raide', z1: 'calme' }, maj: 1 };
+  assert.deepEqual(j.motsDuCorps(x.reglages, x.fiches['2027-01-01']), [['Orteil', 'calme'], ['Coude', 'raide']]);
+  for (const z of [orteil, coude]) Object.assign(x.reglages, j.basculerZone(x, z));
+  assert.deepEqual([x.reglages.zones, x.reglages.anciennes], [[], [orteil]]);
+  assert.deepEqual(j.motsDuCorps(x.reglages, x.fiches['2027-01-01']), [['Coude', 'raide'], ['Orteil', 'calme']]);
+  Object.assign(x.reglages, j.basculerZone(x, orteil)); // je la suis de nouveau
+  assert.deepEqual([x.reglages.zones, x.reglages.anciennes], [[orteil], []]);
+  x.fiches = {};
+  Object.assign(x.reglages, j.basculerZone(x, orteil)); // aucune fiche n'en parle : rien à garder
+  assert.deepEqual([x.reglages.zones, x.reglages.anciennes], [[], []]);
+  assert.deepEqual(j.motsDuCorps(x.reglages, { zones: { perdue: 'sensible' }, maj: 1 }), [['Autre zone', 'sensible']]);
+});
+
 test('le palier en cours à une date', () => {
   const l = [{ le: '2027-01-01', v: 50 }, { le: '2027-01-11', v: 75 }];
   assert.equal(j.palier(l, '2027-01-10'), 50);
@@ -74,7 +121,8 @@ test('réunir deux versions : la plus récente gagne, jour par jour', () => {
 test('un journal illisible est refusé, un vieux journal est complété', () => {
   assert.throws(() => j.migrer(null));
   assert.throws(() => j.migrer({ v: 99, fiches: {} }));
-  assert.equal(j.migrer({ v: 1, fiches: {}, reglages: { prets: true } }).reglages.verrou, 2);
+  const vieux = j.migrer({ v: 1, fiches: {}, reglages: { prets: true } }).reglages;
+  assert.deepEqual([vieux.prets, vieux.verrou, vieux.anciennes], [true, 2, []]);
 });
 
 test('questions : 3, 2, 1 et 1 soirs sur 7, dans l\'ordre choisi', () => {

@@ -4,6 +4,7 @@ Un petit journal du soir, à remplir en deux minutes, installé sur l'écran d'a
 
 - **Privé** : tout ce qui est écrit reste dans le téléphone, chiffré (AES-GCM 256, clé protégée par un code avec PBKDF2 et, si on veut, par Face ID). Pas de compte, pas de serveur, pas de statistiques.
 - **Sans contact extérieur** : la page n'a le droit de parler qu'à sa propre adresse, qui ne fait que donner les fichiers de l'appli.
+- **Sans pression** : chaque jour se relit dans un récap dessiné et sur un calendrier. Un jour vide n'est jamais montré du doigt.
 - **Personnel** : ce qu'on suit se choisit dans l'appli, au premier lancement. Rien de tout cela n'est dans ce dépôt.
 
 Installation sur iPhone : ouvrir l'adresse dans Safari, puis Partager, puis « Sur l'écran d'accueil ».

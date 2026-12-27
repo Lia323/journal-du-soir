@@ -1,8 +1,8 @@
 // Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
 import { changerCode, ouvrirAvecCode } from '../coffre.ts';
-import { h, majuscule } from '../dom.ts';
+import { dateLongue, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
-import { decaler, ecart, jourCourant, type Reglages } from '../journal.ts';
+import { basculerZone, decaler, ecart, jourReel, type Reglages } from '../journal.ts';
 import { garderCles, journal, modifie, session } from '../session.ts';
 import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
 import { boutonFace, nouveauCode } from './entree.ts';
@@ -32,20 +32,18 @@ const basculer = <T>(liste: T[], v: T) => (liste.includes(v) ? liste.filter((x) 
 function blocZones() {
   const place = h('div', {});
   const peindre = () => {
-    const suivies = r().zones;
-    const toutes = [...ZONES, ...suivies.filter((z) => !ZONES.some((x) => x.id === z.id))];
+    const toutes = [...ZONES, ...[...r().zones, ...r().anciennes].filter((z) => !ZONES.some((x) => x.id === z.id))];
     place.replaceChildren(pastilles<Zone>(toutes.map((z) => ({ valeur: z, nom: z.nom })),
-      (z) => r().zones.some((x) => x.id === z.id),
-      (z) => regler({ zones: r().zones.some((x) => x.id === z.id) ? r().zones.filter((x) => x.id !== z.id) : [...r().zones, z] })));
+      (z) => r().zones.some((x) => x.id === z.id), (z) => regler(basculerZone(journal(), z))));
   };
   const autre = h('input', { id: 'autre-zone', maxlength: 24, autocomplete: 'off', placeholder: 'Une autre zone', 'aria-label': 'Une autre zone', enterkeyhint: 'done' });
   const ajouter = (e: Event) => {
     e.preventDefault();
     const nom = majuscule(autre.value.trim());
     if (!nom) return;
-    const connue = [...ZONES, ...r().zones].find((z) => z.nom.toLowerCase() === nom.toLowerCase());
+    const connue = [...ZONES, ...r().zones, ...r().anciennes].find((z) => z.nom.toLowerCase() === nom.toLowerCase());
     const z: Zone = connue ?? { id: `z${Date.now().toString(36)}`, nom, accord: 'ms' };
-    if (!r().zones.some((x) => x.id === z.id)) regler({ zones: [...r().zones, z] });
+    if (!r().zones.some((x) => x.id === z.id)) regler(basculerZone(journal(), z));
     autre.value = '';
     peindre();
   };
@@ -75,7 +73,7 @@ export const enleverDebut = (jour: string) => regler({ debuts: r().debuts.filter
  * choisi doit donc pouvoir être appelé plusieurs fois. Il reçoit null si la date est effacée ou à venir.
  */
 export function choixDate(id: string, etiquette: string, valeur: string | undefined, choisi: (jour: string | null) => void) {
-  const max = jourCourant();
+  const max = jourReel();
   const dit = h('p', { class: 'aide', role: 'status' });
   const champ = h('input', { id, type: 'date', min: decaler(max, -90), max, onchange: () => {
     const aVenir = champ.value > max;
@@ -95,7 +93,7 @@ function blocCycle() {
   peindre();
   return h('section', { class: 'bande lac-doux' },
     h('h2', {}, 'Mon cycle'),
-    h('p', { class: 'aide' }, 'Je note le premier jour, une fois par mois. L\'appli compte le reste et l\'affiche sur chaque fiche.'),
+    h('p', { class: 'aide' }, 'Je note le premier jour, une fois par mois. Il compte pour J1, et l\'appli compte le reste.'),
     pastilles([{ valeur: true, nom: 'Je le suis' }, { valeur: false, nom: 'Non merci' }], (v) => r().cycle === v, (v) => { regler({ cycle: v }); peindre(); }), place);
 }
 
@@ -160,6 +158,12 @@ function blocOuverture(verrouiller: () => void) {
     h('button', { class: 'gros doux', type: 'button', onclick: verrouiller }, 'Refermer maintenant'));
 }
 
+declare const __MAJ__: string; // posé à la construction, voir vite.config.ts
+const miseAJour = () => {
+  const d = new Date(__MAJ__);
+  return `Dernière mise à jour de Lueur : ${dateLongue(d)} à ${d.getHours()}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, '0')}.`;
+};
+
 /** premier : les petites questions du premier lancement, sans le reste des réglages. */
 export function ecranReglages(premier: boolean, fini: () => void, verrouiller: () => void) {
   const terminer = () => { if (!r().prets) regler({ prets: true }); fini(); };
@@ -171,5 +175,6 @@ export function ecranReglages(premier: boolean, fini: () => void, verrouiller: (
     !premier && blocOuverture(verrouiller),
     h('section', { class: 'bande nuit fin' },
       h('p', {}, 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.'),
-      h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche')));
+      h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche'),
+      !premier && h('p', { class: 'aide centre' }, miseAJour())));
 }

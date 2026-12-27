@@ -31,16 +31,19 @@ const SENTIER = (() => {
   return Array.from({ length: 17 }, (_, i) => L[Math.max(0, D.findIndex((v) => v >= D[D.length - 1] * i / 16 - 1e-6))]);
 })();
 
-/** Une vignette : le soleil bas, au milieu ou haut. */
-export function vignette(e: Energie, l = 110, ht = 78, sol = 18) {
+/** Une vignette : le soleil bas, au milieu ou haut. Sans énergie notée, il n'y a pas de soleil. */
+export function vignette(e: Energie | undefined, l = 110, ht = 78, sol = 18) {
   const s = ht - sol;
-  return dessin(`<svg data-e="${e}" viewBox="0 0 ${l} ${ht}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${ciel(l, ht)}${soleil(l / 2, [0, s - 3, s * .62, s * .34][e], Math.min(l, ht) * .135)}<path class="colline-c" d="M0 ${s}C${l * .27} ${s - 8} ${l * .6} ${s - 5} ${l} ${s}V${ht}H0Z"/></svg>`);
+  return dessin(`<svg data-e="${e ?? 0}" viewBox="0 0 ${l} ${ht}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${ciel(l, ht)}${e ? soleil(l / 2, [0, s - 3, s * .62, s * .34][e], Math.min(l, ht) * .135) : ''}<path class="colline-c" d="M0 ${s}C${l * .27} ${s - 8} ${l * .6} ${s - 5} ${l} ${s}V${ht}H0Z"/></svg>`);
 }
 
 export type Jour = { energie?: Energie; eau: number; palierEau: number; pas: number; palierPas: number };
 
 /** L'horizon des écrans d'ouverture : la même maison, le soleil couchant. */
 export const horizon = () => dessin(`<svg data-e="1" viewBox="0 176 390 196" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g transform="translate(0 -40)">${ciel(390, 430)}</g>${soleil(204, 262, 34)}${COLLINES}</svg>`);
+
+/** Sur un écran étroit, le dessin perd cette largeur de chaque côté. */
+export const rogne = () => Math.max(0, (390 - innerWidth) / 2);
 
 /** affiche : la version du soir, avec les chiffres écrits dans le dessin. */
 export function paysage(o: Jour, affiche = false) {
@@ -58,6 +61,6 @@ ${e ? soleil(x, y, affiche ? 30 : 26) : ''}
 ${COLLINES}
 ${SENTIER.map(([a, b], k) => `<circle class="point${k < faits ? '' : ' vide'}" cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="${(5.2 - k * .17).toFixed(1)}"/>`).join('')}
 ${o.eau ? `<g transform="translate(302 398)"><ellipse class="lac" rx="${(30 + 48 * re).toFixed()}" ry="${(12 + 9 * re).toFixed()}"/><path class="reflet" d="M${-(14 + 26 * re)} ${-(5 + 4 * re)}h${20 + 18 * re}"/>${affiche ? `<text class="sur-lac" text-anchor="middle" y="7" font-size="17">${litres(o.eau)}</text>` : ''}</g>` : ''}
-${affiche && o.pas ? `<text x="20" y="${faits < 3 ? 366 : 362}" font-size="17">${nombre(o.pas)} pas</text>` : ''}
-${affiche && e ? `<text x="${x}" y="${e === 1 ? y - 68 : y + 66}" text-anchor="middle" font-size="16">Énergie ${NIVEAUX[e]}</text>` : ''}</svg>`);
+${affiche && o.pas ? `<text x="${20 + rogne()}" y="${faits < 3 ? 366 : 362}" font-size="17">${nombre(o.pas)} pas</text>` : ''}
+${affiche && e ? `<text x="${Math.min(x, 318 - rogne())}" y="${e === 1 ? y - 68 : y + 66}" text-anchor="middle" font-size="16">Énergie ${NIVEAUX[e]}</text>` : ''}</svg>`);
 }

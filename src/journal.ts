@@ -1,6 +1,6 @@
 // Ce que contient le journal, et les petites règles de l'appli (jour en cours, cycle, séances, paliers).
 // Aucune donnée personnelle ici : tout se règle dans l'appli et reste dans le téléphone.
-import type { Theme, Zone } from './textes.ts';
+import { ZONES, type Theme, type Zone } from './textes.ts';
 
 export type Energie = 1 | 2 | 3;
 /** 0 : passer, 1 : jour de séance, 2 : lendemain de séance. */
@@ -33,6 +33,8 @@ export type Reglages = {
   /** Les petites questions du premier lancement ont été vues. */
   prets: boolean;
   zones: Zone[];
+  /** Zones ajoutées à la main que je ne suis plus, mais dont d'anciennes fiches parlent encore. */
+  anciennes: Zone[];
   /** Jours de la semaine, 0 = dimanche. */
   seances: number[];
   cycle: boolean;
@@ -55,7 +57,7 @@ export const PALIERS_PAS = [6000, 7000, 8000, 9000, 10000];
 export const journalNeuf = (jour = jourCourant()): Journal => ({
   v: 1,
   reglages: {
-    prets: false, zones: [], seances: [], cycle: false, debuts: [], themes: [],
+    prets: false, zones: [], anciennes: [], seances: [], cycle: false, debuts: [], themes: [],
     eau: [{ le: jour, v: PALIERS_EAU[0] }], pas: [{ le: jour, v: PALIERS_PAS[0] }], verrou: 2, maj: 0,
   },
   fiches: {},
@@ -82,6 +84,19 @@ export function jourCourant(maintenant = new Date()): string {
   d.setHours(d.getHours() - 4);
   return cleJour(d);
 }
+/** La date affichée par le téléphone : entre minuit et 4 h, c'est déjà le lendemain de la fiche en cours. */
+export const jourReel = (maintenant = new Date()) => cleJour(maintenant);
+
+/* ---- mois (« 2027-01 ») ---- */
+export const moisDe = (jour: string) => jour.slice(0, 7);
+export const decalerMois = (mois: string, n: number) => { const [a, m] = mois.split('-').map(Number); return moisDe(cleJour(new Date(a, m - 1 + n, 1, 12))); };
+/** Les semaines d'un mois, du lundi au dimanche : la première et la dernière débordent sur les mois voisins. */
+export function semaines(mois: string): string[][] {
+  const premier = `${mois}-01`, L: string[][] = [];
+  for (let lundi = decaler(premier, -((versDate(premier).getDay() + 6) % 7)); moisDe(lundi) <= mois; lundi = decaler(lundi, 7))
+    L.push(Array.from({ length: 7 }, (_, k) => decaler(lundi, k)));
+  return L;
+}
 
 /* ---- cycle et séances ---- */
 /** Jour du cycle (1 = premier jour), ou null si rien n'est noté ou si c'est trop ancien pour être utile. */
@@ -107,7 +122,22 @@ export const palier = (liste: Palier[], jour: string) => (liste.filter((p) => p.
 /** Un seul mot suffit, ou juste l'énergie. L'eau et les pas seuls ne font pas une fiche, mais restent notés. */
 export const compte = (f: Fiche | undefined) =>
   !!f && !!(f.energie || f.humeur || f.sommeil || f.bien || f.reponse || Object.values(f.zones ?? {}).some(Boolean));
-export const nbFiches = (j: Journal) => Object.values(j.fiches).filter(compte).length;
+/** Les jours qui ont une fiche, du plus ancien au plus récent. */
+export const joursNotes = (j: Journal) => Object.keys(j.fiches).filter((d) => compte(j.fiches[d])).sort();
+
+/** Les mots du corps d'une fiche, avec le nom de leur zone, même si je ne la suis plus. */
+export function motsDuCorps(r: Reglages, f: Fiche): [string, string][] {
+  const noms = new Map([...ZONES, ...r.anciennes, ...r.zones].map((z) => [z.id, z.nom]));
+  const ordre = [...new Set([...r.zones.map((z) => z.id), ...noms.keys(), ...Object.keys(f.zones ?? {})])];
+  return ordre.filter((id) => f.zones?.[id]).map((id) => [noms.get(id) ?? 'Autre zone', f.zones![id]]);
+}
+/** Suit une zone, ou arrête de la suivre sans oublier son nom si une fiche en parle. */
+export function basculerZone(j: Journal, z: Zone): Pick<Reglages, 'zones' | 'anciennes'> {
+  const { zones, anciennes } = j.reglages, suivie = zones.some((x) => x.id === z.id);
+  const autres = anciennes.filter((x) => x.id !== z.id);
+  const aGarder = suivie && !ZONES.some((x) => x.id === z.id) && Object.values(j.fiches).some((f) => f.zones?.[z.id]);
+  return { zones: suivie ? zones.filter((x) => x.id !== z.id) : [...zones, z], anciennes: aGarder ? [...autres, z] : autres };
+}
 
 /** Les mots que j'utilise le plus, puis des idées pour compléter. */
 export function motsProposes(j: Journal, lireMot: (f: Fiche) => string | undefined, idees: string[], n = 5): string[] {

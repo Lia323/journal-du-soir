@@ -2,16 +2,20 @@ import './style.css';
 import { lire } from './base.ts';
 import type { Cles, Octets } from './coffre.ts';
 import { h } from './dom.ts';
+import { ecranAccueil } from './ecrans/accueil.ts';
 import { ecranCreation, ecranFace, ecranInstaller, ecranVerrou } from './ecrans/entree.ts';
-import { ecranFiche } from './ecrans/fiche.ts';
+import type { Place } from './ecrans/jours.ts';
+import { ecranJour } from './ecrans/recap.ts';
 import { ecranReglages } from './ecrans/reglages.ts';
 import { faceDisponible, faceEnCours } from './face.ts';
-import { jourCourant } from './journal.ts';
+import { jourCourant, jourReel } from './journal.ts';
 import { enregistrer, estOuverte, journal, ouvrirSession, surErreur, verrouiller } from './session.ts';
+import { cacher, decouvrir, preparerVoile } from './voile.ts';
 
 const app = document.getElementById('app')!;
-const voile = document.getElementById('voile')!;
-let jourAffiche = '';
+/** Le jour en cours et la date du téléphone : quand l'un des deux change, l'accueil n'est plus à jour. */
+const moment = () => `${jourCourant()} ${jourReel()}`;
+let affiche = '';
 
 const montrer = (e: HTMLElement) => {
   for (const d of document.querySelectorAll('dialog')) d.remove(); // une fenêtre ouverte ne doit pas rester sur l'écran suivant
@@ -20,11 +24,14 @@ const montrer = (e: HTMLElement) => {
 };
 
 /* ---- le parcours ---- */
-function accueil() {
-  jourAffiche = jourCourant();
-  montrer(ecranFiche(jourAffiche, () => montrer(ecranReglages(false, accueil, () => refermer(false)))));
+function accueil(place?: Place) {
+  affiche = moment();
+  montrer(ecranAccueil(jourCourant(), place, {
+    reglages: () => montrer(ecranReglages(false, () => accueil(), () => refermer(false))),
+    ouvrir: (jour, d) => montrer(ecranJour(jour, !d, () => accueil(d))),
+  }));
 }
-const reglerOuAccueil = () => (journal().reglages.prets ? accueil() : montrer(ecranReglages(true, accueil, () => refermer(false))));
+const reglerOuAccueil = () => (journal().reglages.prets ? accueil() : montrer(ecranReglages(true, () => accueil(), () => refermer(false))));
 
 async function ouvert(cles: Cles, brute: Octets) {
   if (await ouvrirSession(cles, brute)) avertir('Mes dernières fiches étaient abîmées : j\'ai repris la copie de secours.');
@@ -46,20 +53,21 @@ async function refermer(demander = true) {
 }
 
 /* ---- arrière-plan : on cache tout de suite, on verrouille au retour si c'était long ---- */
+preparerVoile(estOuverte);
 let cacheDepuis = 0;
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'hidden') {
     cacheDepuis = Date.now();
-    voile.hidden = !estOuverte();
+    cacher();
     void enregistrer();
     return;
   }
   if (estOuverte() && !faceEnCours()) {
     const absence = Date.now() - cacheDepuis;
     if (absence < 0 || absence >= journal().reglages.verrou * 60_000) await refermer();
-    else if (jourAffiche && jourAffiche !== jourCourant() && document.querySelector('.tete, .affiche')) accueil();
+    else if (affiche !== moment() && document.querySelector('.accueil')) accueil();
   }
-  voile.hidden = true;
+  decouvrir();
 });
 addEventListener('pagehide', () => { void enregistrer(); });
 
