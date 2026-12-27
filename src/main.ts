@@ -1,15 +1,17 @@
 import './style.css';
 import { lire } from './base.ts';
 import type { Cles, Octets } from './coffre.ts';
-import { h, teinter } from './dom.ts';
+import { h, pluriel, teinter } from './dom.ts';
 import { ecranAccueil } from './ecrans/accueil.ts';
 import { ecranCreation, ecranFace, ecranInstaller, ecranVerrou } from './ecrans/entree.ts';
 import type { Place } from './ecrans/jours.ts';
 import { ecranJour } from './ecrans/recap.ts';
 import { ecranReglages } from './ecrans/reglages.ts';
+import { ecranReprendre, ecranSauvegarder } from './ecrans/sauvegarde.ts';
 import { ecranSoir } from './ecrans/soir.ts';
 import { faceDisponible, faceEnCours } from './face.ts';
-import { finitParUnVerset, jourCourant, jourReel } from './journal.ts';
+import { fenetreOuverte } from './fichiers.ts';
+import { finitParUnVerset, jourCourant, joursNotes, jourReel } from './journal.ts';
 import { enregistrer, estOuverte, journal, ouvrirSession, surErreur, verrouiller } from './session.ts';
 import { cacher, decouvrir, preparerVoile } from './voile.ts';
 
@@ -29,15 +31,25 @@ const montrer = (e: HTMLElement) => {
 function accueil(place?: Place) {
   affiche = moment();
   montrer(ecranAccueil(jourCourant(), place, {
-    reglages: () => montrer(ecranReglages(false, () => accueil(), () => refermer(false))),
+    reglages: () => reglages(),
     ouvrir: (jour, d) => montrer(ecranJour(jour, () => accueil(d), d ? undefined : () => finir(jour))),
     verset: soir,
+    sauvegarder: () => montrer(ecranSauvegarder(() => accueil())),
   }));
+}
+/** vers : revenir à l'endroit d'où je suis partie. */
+function reglages(premier = false, vers?: string) {
+  const retour = () => reglages(false, '.ma-sauvegarde');
+  montrer(ecranReglages(premier, {
+    fini: () => accueil(), verrouiller: () => refermer(false),
+    sauvegarder: () => montrer(ecranSauvegarder(retour)), reprendre: () => montrer(ecranReprendre(retour)),
+  }));
+  if (vers) document.querySelector(vers)?.scrollIntoView();
 }
 const soir = (jour: string) => montrer(ecranSoir(jour, () => accueil()));
 /** « C'est tout pour ce soir » : la première fois, la journée se finit par un verset. */
 const finir = (jour: string) => (finitParUnVerset(journal().reglages) && !journal().fiches[jour].verset ? soir(jour) : accueil());
-const reglerOuAccueil = () => (journal().reglages.prets ? accueil() : montrer(ecranReglages(true, () => accueil(), () => refermer(false))));
+const reglerOuAccueil = () => (journal().reglages.prets ? accueil() : reglages(true));
 
 async function ouvert(cles: Cles, brute: Octets) {
   if (await ouvrirSession(cles, brute)) avertir('Mes dernières fiches étaient abîmées : j\'ai repris la copie de secours.');
@@ -48,10 +60,13 @@ async function ouvert(cles: Cles, brute: Octets) {
 async function entrer(demander = true) {
   const cles = await lire('cles');
   if (cles) return montrer(ecranVerrou(cles, ouvert, demander));
-  montrer(ecranCreation(async (neuves, brute) => {
+  const pret = async (neuves: Cles, brute: Octets) => {
     await ouvrirSession(neuves, brute);
     if (await faceDisponible()) montrer(ecranFace(reglerOuAccueil)); else reglerOuAccueil();
-  }));
+    const n = joursNotes(journal()).length; // il y en a déjà : elles viennent d'une sauvegarde
+    if (n) avertir(`J'ai retrouvé ${pluriel(n, 'fiche')}.`);
+  };
+  montrer(ecranCreation(pret, () => montrer(ecranReprendre(() => void entrer(false), pret))));
 }
 
 async function refermer(demander = true) {
@@ -68,7 +83,7 @@ document.addEventListener('visibilitychange', async () => {
     void enregistrer();
     return;
   }
-  if (estOuverte() && !faceEnCours()) {
+  if (estOuverte() && !faceEnCours() && !fenetreOuverte()) {
     const absence = Date.now() - cacheDepuis;
     if (absence < 0 || absence >= journal().reglages.verrou * 60_000) await refermer();
     else if (affiche !== moment() && document.querySelector('.accueil')) accueil();

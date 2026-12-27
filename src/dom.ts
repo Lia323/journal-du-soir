@@ -65,6 +65,9 @@ const jourMois = enLettres({ day: 'numeric', month: 'long' }), jourMoisAn = enLe
 export const dateLongue = (d: Date) => (Date.now() - d.getTime() > 300 * 864e5 ? jourMoisAn : jourMois)(d).replace(/^1 /, '1er ');
 /** « Dimanche 24 janvier ». */
 export const jourComplet = (d: Date) => `${majuscule(jourSemaine(d))} ${dateLongue(d)}`;
+/** « 24 janvier à 22 h 05 ». */
+export const dateHeure = (d: Date) => `${dateLongue(d)} à ${d.getHours()}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, '0')}`;
+export const pluriel = (n: number, mot: string) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`;
 const jourMoisCourt = enLettres({ day: 'numeric', month: 'short' });
 /** « 4 janv. ». */
 export const dateCourte = (d: Date) => jourMoisCourt(d).replace(/^1 /, '1er ');
@@ -82,6 +85,9 @@ export const icone = {
   aujourdhui: '<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 19h19M6.5 19a5.5 5.5 0 0 1 11 0M12 5v4M4.2 9.7l2.6 2.3M19.8 9.7 17.2 12"/></svg>',
   calendrier: '<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="4"/><path d="M8 2.5v4M16 2.5v4M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01"/></svg>',
   habitudes: '<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20v-7M10 20V8M16 20v-9M22 20H2M21 4l-5 3-6-3-6 5"/></svg>',
+  fichier: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.500 2.500 0 0 0 7.500 21h9a2.500 2.500 0 0 0 2.500-2.500V8.500zM13.500 3v5.500H19M9.500 13.500h5M9.500 17h3"/></svg>',
+  dossier: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.500A2.500 2.500 0 0 1 5.500 5h3.700l2.300 2.500h7A2.500 2.500 0 0 1 21 10v7a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17z"/></svg>',
+  nuage: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.500a4.300 4.300 0 0 1-.5-8.570 5.700 5.700 0 0 1 11-.93A4.800 4.800 0 0 1 17 18.500z"/></svg>',
   avant: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
   apres: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
 };

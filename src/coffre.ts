@@ -65,7 +65,7 @@ export async function creerCles(code: string, tours = TOURS): Promise<{ cles: Cl
   return { cles: { v: 1, moi: alea(16), code: await boiteDuCode(brute, code, tours) }, brute };
 }
 
-export async function ouvrirAvecCode(cles: Cles, code: string): Promise<Octets | null> {
+export async function ouvrirAvecCode(cles: Pick<Cles, 'code'>, code: string): Promise<Octets | null> {
   const clair = await ouvrir(await cleDuCode(code, cles.code.sel, cles.code.tours), cles.code, 'lueur/cle/code');
   return clair && new Uint8Array(clair);
 }
@@ -86,10 +86,11 @@ export async function ouvrirAvecFace(cles: Cles, secret: BufferSource): Promise<
 
 export const cleDonnees = (brute: Octets) => crypto.subtle.importKey('raw', brute, 'AES-GCM', false, ['encrypt', 'decrypt']);
 
-export const chiffrer = (cle: CryptoKey, contenu: unknown) => fermer(cle, enOctets(JSON.stringify(contenu)), 'lueur/journal');
+/** etiquette : ce que contient la boîte. Il faut la même pour la rouvrir. */
+export const chiffrer = (cle: CryptoKey, contenu: unknown, etiquette = 'lueur/journal') => fermer(cle, enOctets(JSON.stringify(contenu)), etiquette);
 
 /** Renvoie null si le contenu ne s'ouvre pas avec cette clé. */
-export async function dechiffrer(cle: CryptoKey, boite: Boite): Promise<unknown> {
-  const clair = await ouvrir(cle, boite, 'lueur/journal');
+export async function dechiffrer(cle: CryptoKey, boite: Boite, etiquette = 'lueur/journal'): Promise<unknown> {
+  const clair = await ouvrir(cle, boite, etiquette);
   return clair && JSON.parse(new TextDecoder().decode(clair));
 }

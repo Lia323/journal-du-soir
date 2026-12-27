@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chiffrer, cleDonnees, creerCles } from '../src/coffre.ts';
 import { journalNeuf } from '../src/journal.ts';
+import { faireSauvegarde, lireSauvegarde, ouvrirSauvegarde } from '../src/sauvegarde.ts';
 import { ZONES } from '../src/textes.ts';
 import { servir } from './serveur.mjs';
 
@@ -105,6 +106,22 @@ async function glisser(p, x, y, dx, dy) {
   await touche('touchStart', y, x);
   for (let i = 1; i <= 14; i++) { await touche('touchMove', y + dy * i / 14, x + dx * i / 14); await p.waitForTimeout(12); }
   await touche('touchEnd');
+}
+/** Une fausse fenêtre de partage, qui refuse comme l'iPhone si on la fait attendre après le toucher. */
+const PARTAGE = () => {
+  window.recus = [];
+  navigator.canShare = (o) => !!o?.files?.length;
+  navigator.share = async (o) => {
+    if (!navigator.userActivation.isActive || window.auPartage === 'panne') throw new DOMException('refusé', 'NotAllowedError');
+    if (window.auPartage === 'refermer') throw new DOMException('refermé', 'AbortError');
+    if (window.auPartage === 'attendre') await new Promise((ok) => { window.finirPartage = ok; });
+    window.recus.push({ nom: o.files[0].name, donne: Object.keys(o), texte: await o.files[0].text() });
+  };
+};
+/** Donne un fichier au bouton « Choisir mon fichier ». */
+async function choisirFichier(p, texte, nom = 'Sauvegarde Lueur.lueur') {
+  const [fenetre] = await Promise.all([p.waitForEvent('filechooser'), bouton(p, 'Choisir mon fichier').click()]);
+  await fenetre.setFiles({ name: nom, mimeType: '', buffer: Buffer.from(texte) });
 }
 const attendreEnregistrement = (p) => p.waitForTimeout(650);
 const cacher = (p, cache) => p.evaluate((v) => {
@@ -865,6 +882,215 @@ const essais = {
     return p;
   },
 
+  async 'sauvegarde : du premier rappel jusqu\'au nouveau téléphone'() {
+    const p = await remplie(exemple(), { avant: PARTAGE });
+    await p.fill('#humeur', 'Sereine');
+    await ranger(p);
+    await p.getByText('Mes fiches n\'existent que dans ce téléphone.').waitFor();
+    await photo(p, 'v1-rappel');
+    await bouton(p, 'Faire une sauvegarde').click();
+    await titre(p, 'D\'abord, mon code');
+    await photo(p, 'v2-code');
+    await p.fill('#code', 'pas le bon code'); await bouton(p, 'Préparer mon fichier').click();
+    await p.getByText('Ce n\'est pas ce code').waitFor();
+    await p.fill('#code', CODE); await bouton(p, 'Préparer mon fichier').click();
+    await titre(p, 'Mon fichier est prêt');
+    await p.getByText('Il contient 11 fiches, du 28 décembre au 24 janvier.').waitFor();
+    await photo(p, 'v3-pret');
+    // Fenêtre refermée : rien n'est noté, et on peut recommencer.
+    await p.evaluate(() => { window.auPartage = 'refermer'; });
+    await bouton(p, 'Enregistrer mon fichier').click();
+    await p.getByText('Rien n\'a été enregistré').waitFor();
+    await p.evaluate(() => { window.auPartage = null; });
+    await bouton(p, 'Enregistrer mon fichier').click();
+    await titre(p, 'C\'est fait');
+    await photo(p, 'v4-fait');
+    const [fichier, ...autres] = await p.evaluate(() => window.recus);
+    assert.deepEqual([fichier.nom, fichier.donne, autres.length], ['Sauvegarde Lueur 2027-01-24.lueur', ['files'], 0]);
+    for (const mot of ['Sereine', 'calme', 'terrasse', 'mollets', 'Mollets', '2027-01-09', 'fiches', 'envies', CODE]) assert.ok(!fichier.texte.includes(mot), `« ${mot} » est lisible dans la sauvegarde`);
+    await bouton(p, 'Revenir').click();
+    await titre(p, 'Ma 11e fiche est rangée');
+    assert.equal(await p.locator('.rappel').count(), 0);
+
+    // Les réglages disent où j'en suis, et on y revient au même endroit.
+    await bouton(p, 'Mes réglages').click();
+    await p.getByText('La dernière est du 24 janvier à 22 h 05. Toutes mes fiches y sont.').waitFor();
+    await bouton(p, 'Faire une sauvegarde').click(); await titre(p, 'D\'abord, mon code'); await bouton(p, 'Fermer').click();
+    assert.ok((await p.locator('.ma-sauvegarde').boundingBox()).y < 300, 'on revient à « Ma sauvegarde »');
+    await photo(p, 'v5-reglages');
+    await bouton(p, 'Revenir à ma fiche').click();
+    await bouton(p, 'Modifier ma fiche').click();
+    await p.clock.fastForward(5000);
+    await p.fill('#humeur', 'Paisible'); await ranger(p);
+    await bouton(p, 'Mes réglages').click();
+    await p.getByText('Depuis, 1 fiche a changé.').waitFor();
+    await attendreEnregistrement(p);
+    // Un mois plus tard, le rappel revient tout seul, une fois ma fiche rangée.
+    await p.clock.setFixedTime(new Date('2027-02-24T22:05:00+01:00'));
+    await p.reload(); await entrerCode(p); await titre(p, '24 février');
+    await p.fill('#humeur', 'Contente'); await bouton(p, 'Voir mon récap').click(); await bouton(p, 'C\'est tout pour ce soir').click();
+    await p.getByText('Ma dernière sauvegarde a plus d\'un mois.').waitFor();
+    await bouton(p, 'En faire une nouvelle').click(); await titre(p, 'D\'abord, mon code');
+
+    // Un autre téléphone, vide : le fichier et le code suffisent.
+    const q = await neuve({ visage: true });
+    await bouton(q, 'J\'ai déjà une sauvegarde').click();
+    await titre(q, 'Reprendre une sauvegarde');
+    await photo(q, 'v6-choisir');
+    await choisirFichier(q, 'une liste de courses', 'courses.txt');
+    await q.getByText('Ce fichier n\'est pas une sauvegarde de Lueur.').waitFor();
+    await choisirFichier(q, fichier.texte.slice(0, -300));
+    await q.getByText('Ce fichier est abîmé ou incomplet.').waitFor();
+    await choisirFichier(q, fichier.texte);
+    await titre(q, 'Sauvegarde du 24 janvier à 22 h 05');
+    await q.fill('#code', 'pas le bon code'); await bouton(q, 'Retrouver mes fiches').click();
+    await q.getByText('Ce n\'est pas ce code').waitFor();
+    assert.deepEqual((await contenuBrut(q)).cles, [], 'rien n\'est posé dans le téléphone tant que le fichier ne s\'ouvre pas');
+    await photo(q, 'v7-ouvrir');
+    await q.fill('#code', CODE); await bouton(q, 'Retrouver mes fiches').click();
+    await titre(q, 'Ouvrir avec Face ID');
+    await bouton(q, 'Activer Face ID').click();
+    await titre(q, 'Ma 11e fiche est rangée');
+    await q.getByText('J\'ai retrouvé 11 fiches.').waitFor();
+    await photo(q, 'v8-retrouvees');
+    await bouton(q, 'D\'accord').click();
+    await bouton(q, 'Revoir mon récap').click(); await titre(q, 'Sereine'); await bouton(q, 'C\'est tout pour ce soir').click();
+    await bouton(q, 'Mes jours').click(); await bouton(q, 'Samedi 9 janvier, ouvrir ma fiche').click();
+    await q.getByText('Un repas en terrasse').waitFor(); await q.getByText('souples').waitFor();
+    await bouton(q, 'Fermer').click(); await bouton(q, 'Aujourd\'hui').click(); await bouton(q, 'Mes réglages').click();
+    await q.getByText('La dernière est du 24 janvier à 22 h 05. Toutes mes fiches y sont.').waitFor();
+    assert.equal(await bouton(q, 'Mollets').getAttribute('aria-pressed'), 'true');
+    const brut = await contenuBrut(q);
+    for (const mot of ['Sereine', 'terrasse', 'Mollets', '2027-01', CODE]) assert.ok(!brut.texte.includes(mot), `« ${mot} » est lisible dans le téléphone`);
+    await q.reload(); await titre(q, 'Ma 11e fiche est rangée'); // Face ID ouvre le journal retrouvé
+    p.ennuis.push(...q.ennuis);
+    await q.context().close();
+    return p;
+  },
+
+  async 'sauvegarde : la reprendre dans un journal qui existe déjà ne lui enlève rien'() {
+    const copie = exemple(), j = journalNeuf('2027-01-20');
+    copie.fiches['2027-01-23'].maj = 9;
+    const texte = await faireSauvegarde(copie, 'mon ancien code', new Date('2027-01-23T22:30:00+01:00'), 1000);
+    Object.assign(j.reglages, { prets: true, themes: ['corps'], maj: 1 });
+    j.fiches = { '2027-01-09': { humeur: 'changée', maj: 7 }, '2027-01-12': { ...copie.fiches['2027-01-12'] }, '2027-01-22': { humeur: 'locale', maj: 5 }, '2027-01-23': { humeur: 'vieille', maj: 5 } };
+    const p = await remplie(j);
+    const reprendre = async () => {
+      await bouton(p, 'Mes réglages').click(); await bouton(p, 'Reprendre une sauvegarde').click();
+      await choisirFichier(p, texte); await titre(p, 'Sauvegarde du 23 janvier à 22 h 30');
+      await p.fill('#code', 'mon ancien code'); await bouton(p, 'Ouvrir cette sauvegarde').click();
+      await p.getByText('Elle s\'ouvre bien. Elle contient 10 jours, du 28 décembre au 23 janvier.').waitFor();
+    };
+    const humeur = async (nom, attendue) => { await bouton(p, 'Mes jours').click(); await bouton(p, `${nom}, ouvrir ma fiche`).click(); await titre(p, attendue); await bouton(p, 'Fermer').click(); await dans(p, 'Mes jours'); await bouton(p, 'Aujourd\'hui').click(); await dans(p, 'Aujourd\'hui'); };
+    await reprendre();
+    await p.getByText('7 jours ne sont pas dans ce téléphone : je les retrouve.').waitFor();
+    await p.getByText('1 jour est plus récent dans la sauvegarde : je le reprends.').waitFor();
+    await p.getByText('1 jour a changé ici depuis : je garde ce qui est dans ce téléphone.').waitFor();
+    assert.deepEqual(await mesurer(p), []);
+    await photo(p, 'v9-comparer');
+    await bouton(p, 'Reprendre ces 8 jours').click();
+    await p.getByText('8 jours sont revenus dans mon journal.').waitFor();
+    await photo(p, 'v9b-revenus');
+    await bouton(p, 'Revenir').click(); await bouton(p, 'Revenir à ma fiche').click();
+    await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    await humeur('Samedi 9 janvier', 'Changée'); await humeur('Vendredi 22 janvier', 'Locale'); await humeur('Samedi 23 janvier', 'Lasse');
+    // Le même fichier une deuxième fois : il ne reste que le jour changé ici, à reprendre si je le demande.
+    await reprendre();
+    assert.equal(await bouton(p, 'Revenir').isVisible(), true);
+    await p.getByText('Reprendre plutôt celui de la sauvegarde').click();
+    await bouton(p, 'Reprendre ce jour').click();
+    await p.getByText('1 jour est revenu dans mon journal.').waitFor();
+    await bouton(p, 'Revenir').click(); await bouton(p, 'Revenir à ma fiche').click();
+    await humeur('Samedi 9 janvier', 'Joyeuse');
+    await reprendre();
+    await p.getByText('Tout ce qu\'elle contient est déjà dans ce téléphone.').waitFor();
+    assert.equal(await p.getByRole('button', { name: /^Reprendre/ }).count(), 0);
+    await photo(p, 'v9c-rien-a-faire');
+    await bouton(p, 'Revenir').click();
+    assert.match(await p.locator('.mots').nth(2).textContent(), /1\. Corps/, 'mes réglages n\'ont pas bougé');
+    return p;
+  },
+
+  async 'sauvegarde : code oublié, Face ID permet d\'en choisir un autre'() {
+    const p = await neuve({ visage: true, avant: `(${PARTAGE})(); const vrai = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = async (o) => { if (window.visage === 'non') throw new DOMException('refus', 'NotAllowedError'); return vrai(o); };` });
+    await creer(p); await titre(p, 'Ouvrir avec Face ID'); await bouton(p, 'Activer Face ID').click();
+    await titre(p, 'Je règle Lueur'); await bouton(p, 'C\'est prêt').click(); await titre(p, '24 janvier');
+    await p.fill('#humeur', 'Tranquille');
+    await bouton(p, 'Mes réglages').click(); await bouton(p, 'Faire une sauvegarde').click();
+    await p.evaluate(() => { window.visage = 'non'; });
+    await bouton(p, 'Je ne m\'en souviens plus').click();
+    await p.getByText('Face ID n\'a pas marché cette fois.').waitFor();
+    await p.fill('#code-1', 'un code tout neuf'); await p.fill('#code-2', 'un code tout neuf'); await bouton(p, 'Garder ce nouveau code').click();
+    await p.getByText('Le code actuel n\'est pas le bon.').waitFor(); // sans Face ID ni code, rien ne change
+    await p.evaluate(() => { window.visage = 'oui'; });
+    await bouton(p, 'Je ne m\'en souviens plus').click();
+    await p.getByText('C\'est bien moi.').waitFor();
+    assert.equal(await p.locator('#code-actuel').isVisible(), false);
+    assert.deepEqual(await mesurer(p), []);
+    await photo(p, 'v10-nouveau-code');
+    await bouton(p, 'Garder ce nouveau code').click();
+    await titre(p, 'Mon fichier est prêt');
+    await bouton(p, 'Enregistrer mon fichier').click(); await titre(p, 'C\'est fait');
+    const [{ texte }] = await p.evaluate(() => window.recus), f = await lireSauvegarde(texte);
+    assert.equal(await ouvrirSauvegarde(f, CODE), null);
+    assert.equal((await ouvrirSauvegarde(f, 'un code tout neuf')).fiches['2027-01-24'].humeur, 'Tranquille');
+    await bouton(p, 'Revenir').click(); await bouton(p, 'Refermer maintenant').click();
+    await entrerCode(p, 'un code tout neuf'); await titre(p, '24 janvier');
+    return p;
+  },
+
+  async 'sauvegarde : sans fenêtre de partage, ou si elle ne s\'ouvre pas, le fichier se télécharge'() {
+    const p = await remplie();
+    const telecharge = async (nom) => {
+      const [t] = await Promise.all([p.waitForEvent('download'), bouton(p, nom).click()]);
+      assert.equal(t.suggestedFilename(), 'Sauvegarde Lueur 2027-01-24.lueur');
+      assert.equal(Object.keys((await ouvrirSauvegarde(await lireSauvegarde(readFileSync(await t.path(), 'utf8')), CODE)).fiches).length, 10);
+      await titre(p, 'C\'est fait');
+    };
+    const preparer = async () => {
+      await bouton(p, 'Mes réglages').click(); await bouton(p, 'Faire une sauvegarde').click();
+      await p.fill('#code', CODE); await bouton(p, 'Préparer mon fichier').click(); await titre(p, 'Mon fichier est prêt');
+    };
+    await p.evaluate(() => { navigator.canShare = () => false; });
+    await preparer();
+    await p.getByText('Il arrivera dans mes téléchargements.').waitFor();
+    await telecharge('Enregistrer mon fichier');
+    await bouton(p, 'Revenir').click(); await bouton(p, 'Revenir à ma fiche').click();
+    await p.evaluate(PARTAGE); await p.evaluate(() => { window.auPartage = 'panne'; });
+    await preparer();
+    assert.equal(await bouton(p, 'Le télécharger').count(), 0);
+    await bouton(p, 'Enregistrer mon fichier').click();
+    await p.getByText('Mon iPhone n\'a pas ouvert sa fenêtre.').waitFor();
+    await telecharge('Le télécharger');
+    return p;
+  },
+
+  async 'sauvegarde : la fenêtre de l\'iPhone ne fait pas refermer le journal, sauf si elle traîne'() {
+    const j = exemple(); j.reglages.verrou = 0; // refermé aussitôt
+    const p = await remplie(j, { avant: PARTAGE });
+    const jusquAuPartage = async () => {
+      await bouton(p, 'Mes réglages').click(); await bouton(p, 'Faire une sauvegarde').click();
+      await p.fill('#code', CODE); await bouton(p, 'Préparer mon fichier').click(); await titre(p, 'Mon fichier est prêt');
+      await p.evaluate(() => { window.auPartage = 'attendre'; });
+      await bouton(p, 'Enregistrer mon fichier').click();
+    };
+    await jusquAuPartage();
+    await cacher(p, true); await p.clock.fastForward(60_000); await cacher(p, false);
+    await titre(p, 'Mon fichier est prêt');
+    await p.evaluate(() => window.finirPartage()); await titre(p, 'C\'est fait');
+    await bouton(p, 'Revenir').click(); await p.getByText('Toutes mes fiches y sont.').waitFor(); await bouton(p, 'Revenir à ma fiche').click();
+    await jusquAuPartage();
+    await cacher(p, true); await p.clock.fastForward(301_000); await cacher(p, false);
+    await titre(p, 'Lueur');
+    await p.evaluate(() => window.finirPartage()); // elle finit après coup : rien ne se rouvre, rien ne plante
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('#code').isVisible(), true);
+    // Et sans fenêtre ouverte, le réglage « aussitôt » vaut toujours.
+    await entrerCode(p); await p.locator('.accueil').waitFor();
+    await cacher(p, true); await cacher(p, false); await titre(p, 'Lueur');
+    return p;
+  },
+
   async 'le voile se lève dès que le doigt part du bas de l\'écran'() {
     const p = await neuve();
     await titre(p, 'Mon code');
@@ -941,6 +1167,14 @@ for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, t
     await bouton(p, 'Aujourd\'hui').click();
     await bouton(p, 'Mes réglages').click(); await titre(p, 'Mes réglages'); assert.deepEqual(await mesurer(p), []);
     await defiler(p, 9999); await s('8-reglages');
+    await p.evaluate(PARTAGE);
+    await bouton(p, 'Faire une sauvegarde').click(); await titre(p, 'D\'abord, mon code'); await juste('a-code');
+    await p.fill('#code', CODE); await bouton(p, 'Préparer mon fichier').click(); await titre(p, 'Mon fichier est prêt'); await juste('b-pret'); await defiler(p, 9999); await s('b2-pret');
+    await bouton(p, 'Enregistrer mon fichier').click(); await titre(p, 'C\'est fait'); await juste('c-fait');
+    const [{ texte }] = await p.evaluate(() => window.recus);
+    await bouton(p, 'Revenir').click(); await bouton(p, 'Reprendre une sauvegarde').click(); await titre(p, 'Mon fichier'); await juste('d-choisir');
+    await choisirFichier(p, texte); await titre(p, 'Sauvegarde du 24 janvier à 22 h 05'); await juste('e-ouvrir');
+    await p.fill('#code', CODE); await bouton(p, 'Ouvrir cette sauvegarde').click(); await p.getByText('Il n\'y a rien à faire').waitFor(); await juste('f-comparer');
     return p;
   };
   essais[`habitudes bien remplies : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {

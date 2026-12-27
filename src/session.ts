@@ -1,6 +1,6 @@
 // La session ouverte : le journal lisible n'existe qu'ici, en mémoire, et disparaît au verrouillage.
 import { ecrire, lire, remplacerJournal } from './base.ts';
-import { chiffrer, cleDonnees, dechiffrer, type Cles, type Octets } from './coffre.ts';
+import { chiffrer, cleDonnees, creerCles, dechiffrer, type Cles, type Octets } from './coffre.ts';
 import { journalNeuf, migrer, reunir, type Fiche, type Journal, type Reglages } from './journal.ts';
 
 type Session = { cles: Cles; brute: Octets; cle: CryptoKey; journal: Journal; rev: number };
@@ -15,6 +15,16 @@ export const surErreur = (f: typeof signaler) => { signaler = f; };
 export const estOuverte = () => s !== null;
 export const session = () => { if (!s) throw new Error('Journal verrouillé'); return s; };
 export const journal = () => session().journal;
+
+/** Crée le journal d'un téléphone vide : une clé neuve, enfermée par ce code, et les fiches d'une sauvegarde s'il y en a une. */
+export async function creer(code: string, repris?: Journal): Promise<{ cles: Cles; brute: Octets }> {
+  const { cles, brute } = await creerCles(code);
+  if (await lire('cles')) throw new Error('Un journal existe déjà');
+  await ecrire({ cles, ...(repris && { journal: { ...await chiffrer(await cleDonnees(brute), repris), rev: 1 } }) });
+  // Demande à l'iPhone de ne pas faire le ménage dans nos données (ça ne remplace pas une sauvegarde).
+  navigator.storage?.persist?.().catch(() => {});
+  return { cles, brute };
+}
 
 /** Ouvre le journal. Renvoie true s'il a fallu reprendre la copie de secours. */
 export async function ouvrirSession(cles: Cles, brute: Octets): Promise<boolean> {
@@ -60,6 +70,16 @@ export function noter(jour: string, p: Partial<Fiche>): Fiche {
 export function regler(p: Partial<Reglages>) {
   Object.assign(journal().reglages, p, { maj: Date.now() });
   modifie();
+}
+
+/** Met un journal repris à la place de celui-ci, qui reste de côté en secours. Renvoie false si rien n'a pu être enregistré. */
+export async function remplacer(j: Journal): Promise<boolean> {
+  await enregistrer();
+  session().journal = { ...j, reglages: { ...j.reglages, maj: Date.now() } };
+  gardee = false;
+  sale = true;
+  await enregistrer();
+  return !sale;
 }
 
 /** Enregistre tout de suite s'il reste quelque chose à garder. */

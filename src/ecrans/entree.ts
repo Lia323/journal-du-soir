@@ -1,13 +1,13 @@
 // Avant le journal : installer l'appli, choisir son code, activer Face ID, ouvrir.
 import { ecrire, lire } from '../base.ts';
-import { ajouterFace, CODE_MIN, codePropre, creerCles, ouvrirAvecCode, ouvrirAvecFace, type Cles, type Octets } from '../coffre.ts';
+import { ajouterFace, changerCode, CODE_MIN, codePropre, ouvrirAvecCode, ouvrirAvecFace, type Cles, type Octets } from '../coffre.ts';
 import { horizon } from '../dessins.ts';
 import { dessin, h, icone } from '../dom.ts';
 import { annulerFace, creerFace, demanderFace, oublierFace, type CleFace } from '../face.ts';
-import { garderCles, session } from '../session.ts';
+import { creer, garderCles, session } from '../session.ts';
 
 const decor = () => h('div', { class: 'decor' }, horizon());
-const message = () => h('p', { class: 'message', role: 'alert' });
+export const message = () => h('p', { class: 'message', role: 'alert' });
 
 /* ---- installer ---- */
 export function ecranInstaller(ouvrirIci: () => void) {
@@ -26,14 +26,14 @@ export function ecranInstaller(ouvrirIci: () => void) {
 }
 
 /* ---- un champ pour le code ---- */
-function champCode(id: string, etiquette: string, nouveau: boolean) {
+export function champCode(id: string, etiquette: string, nouveau: boolean) {
   const champ = h('input', {
     id, type: 'password', autocomplete: nouveau ? 'new-password' : 'current-password',
     autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: nouveau ? 'next' : 'go',
   });
   return { champ, bloc: h('label', { class: 'champ' }, etiquette, champ) };
 }
-const voirCode = (...champs: HTMLInputElement[]) =>
+export const voirCode = (...champs: HTMLInputElement[]) =>
   h('label', { class: 'case' }, h('input', { type: 'checkbox', onchange: (e: Event) => {
     for (const c of champs) c.type = (e.target as HTMLInputElement).checked ? 'text' : 'password';
   } }), 'Voir ce que je tape');
@@ -45,22 +45,58 @@ export function problemeCode(a: string, b: string): string | null {
   return codePropre(a) === codePropre(b) ? null : 'Les deux codes ne sont pas pareils.';
 }
 
-/** Les deux champs d'un nouveau code, réutilisés dans les réglages. */
-export function nouveauCode() {
+/** Les deux champs d'un nouveau code. */
+function nouveauCode() {
   const un = champCode('code-1', 'Mon code', true), deux = champCode('code-2', 'Je le retape', true);
   deux.champ.enterKeyHint = 'done';
   return { champs: [un.bloc, deux.bloc, voirCode(un.champ, deux.champ)], probleme: () => problemeCode(un.champ.value, deux.champ.value), code: () => un.champ.value };
 }
 
-const pendant = async (bouton: HTMLButtonElement, texte: string, f: () => Promise<void>) => {
+/** Le bouton dit ce qui se passe, et ne se touche pas deux fois. */
+export const pendant = async (bouton: HTMLButtonElement, texte: string, f: () => Promise<void>) => {
   const avant = bouton.textContent;
   bouton.disabled = true;
   bouton.textContent = texte;
   try { await f(); } finally { bouton.disabled = false; bouton.textContent = avant; }
 };
 
+/** Changer de code : je tape l'actuel, ou Face ID me reconnaît. oublie : on commence tout de suite par Face ID. */
+export function formulaireCode(fini: (code: string) => void, annuler: () => void, oublie = false) {
+  const actuel = champCode('code-actuel', 'Mon code actuel', false), neuf = nouveauCode(), dit = message();
+  const bouton = h('button', { class: 'gros', type: 'submit' }, 'Garder ce nouveau code');
+  let reconnue = false;
+  const parFace = async () => {
+    dit.textContent = '';
+    try {
+      const { cles } = session(), secret = await demanderFace(cles.face!);
+      reconnue = !!secret && !!(await ouvrirAvecFace(cles, secret));
+    } catch (err) { console.warn(err); }
+    ancien.hidden = reconnue;
+    dit.textContent = reconnue ? 'C\'est bien moi. Je choisis un nouveau code.' : 'Face ID n\'a pas marché cette fois. Je réessaie, ou je tape mon code actuel.';
+  };
+  const ancien = h('div', {}, actuel.bloc, session().cles.face && h('button', { class: 'lien', type: 'button', onclick: parFace }, 'Je ne m\'en souviens plus'));
+  if (oublie) void parFace();
+  return h('form', { class: 'pile', novalidate: true, onsubmit: (e: Event) => {
+    e.preventDefault();
+    dit.textContent = neuf.probleme() ?? '';
+    if (dit.textContent) return;
+    void pendant(bouton, 'Un instant…', async () => {
+      try {
+        const { cles, brute } = session();
+        if (!reconnue && !(await ouvrirAvecCode(cles, actuel.champ.value))) { dit.textContent = 'Le code actuel n\'est pas le bon.'; return; }
+        await garderCles(await changerCode(cles, brute, neuf.code()));
+        fini(neuf.code());
+      } catch (err) {
+        console.error(err);
+        dit.textContent = 'Le nouveau code n\'a pas pu être enregistré. L\'ancien marche toujours.';
+      }
+    });
+  } }, ancien, neuf.champs, dit, bouton, h('button', { class: 'lien', type: 'button', onclick: annuler }, 'Annuler'));
+}
+
 /* ---- choisir son code ---- */
-export function ecranCreation(pret: (cles: Cles, brute: Octets) => Promise<void>) {
+/** reprendre : je viens d'un autre téléphone, avec une sauvegarde. */
+export function ecranCreation(pret: (cles: Cles, brute: Octets) => Promise<void>, reprendre: () => void) {
   const neuf = nouveauCode(), dit = message();
   const compris = h('input', { type: 'checkbox', id: 'compris' });
   const bouton = h('button', { class: 'gros', type: 'submit' }, 'Créer mon journal');
@@ -71,11 +107,7 @@ export function ecranCreation(pret: (cles: Cles, brute: Octets) => Promise<void>
       if (dit.textContent) return;
       void pendant(bouton, 'Un instant…', async () => {
         try {
-          const { cles, brute } = await creerCles(neuf.code());
-          if (await lire('cles')) throw new Error('Un journal existe déjà');
-          await ecrire({ cles });
-          // Demande à l'iPhone de ne pas faire le ménage dans nos données (ça ne remplace pas une sauvegarde).
-          navigator.storage?.persist?.().catch(() => {});
+          const { cles, brute } = await creer(neuf.code());
           await pret(cles, brute);
         } catch (err) {
           console.error(err);
@@ -89,7 +121,7 @@ export function ecranCreation(pret: (cles: Cles, brute: Octets) => Promise<void>
       h('div', { class: 'attention' },
         h('p', {}, h('b', {}, 'Si j\'oublie ce code, mes fiches sont perdues. '), 'Personne ne peut les récupérer.'),
         h('label', { class: 'case' }, compris, 'J\'ai compris')),
-      dit, bouton));
+      dit, bouton, h('button', { class: 'lien seul', type: 'button', onclick: reprendre }, 'J\'ai déjà une sauvegarde')));
 }
 
 /* ---- Face ID ---- */

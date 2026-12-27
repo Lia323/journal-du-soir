@@ -225,6 +225,13 @@ input[type='date'] { text-align: start; } input::-webkit-date-and-time-value { t
 .titre { padding: 24px 18px 18px; } .titre p { margin-top: 6px; }
 .bande > h3, .option > h3 { margin-top: 26px; }
 
+/* ---- ma sauvegarde ---- */
+.page:has(> .rond) > .titre { padding-right: 74px; }
+.etape { flex: 1 0 auto; display: flex; flex-direction: column; }
+.etape .etapes { margin: 20px 0 0; } .etape .note { margin-top: 18px; } .etape .note > .aide:first-child, .etape .note > p:first-child { margin-top: 0; } .etape .note > * + * { margin-top: 10px; }
+.adresse { overflow-wrap: anywhere; } .lien.seul { display: block; margin: 12px auto 0; }
+.rappel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ligne); font-size: 15px; } .rappel .lien { display: block; margin: 0 auto; }
+
 /* ---- fenêtres et messages ---- */
 .fenetre { width: min(360px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; border: 0; border-radius: 26px; padding: 24px; margin: auto; color: var(--encre); background: var(--fond); } .fenetre::backdrop { background: #24344a99; }
 .fenetre h2 + p { margin-top: 8px; } .fenetre .mots { margin-top: 14px; } .fenetre .mots button[aria-pressed='false'] { background: var(--bleu); } .fenetre .gros { margin-top: 12px; } .fenetre .lien { display: block; margin: 8px auto 0; }

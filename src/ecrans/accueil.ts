@@ -1,6 +1,6 @@
 // L'accueil : trois sections côte à côte. Je glisse de l'une à l'autre, ou je touche leur nom en bas.
 import { dessin, h, icone, teinter } from '../dom.ts';
-import { compte, finitParUnVerset, joursNotes } from '../journal.ts';
+import { compte, finitParUnVerset, joursNotes, sauvegardeAFaire } from '../journal.ts';
 import { journal } from '../session.ts';
 import { apresMinuit, remplirFiche, type OptionsFiche } from './fiche.ts';
 import { ecranHabitudes } from './habitudes.ts';
@@ -13,6 +13,7 @@ type Actions = {
   ouvrir: (jour: string, place?: Place) => void;
   /** Le verset d'un jour déjà rangé. */
   verset: (jour: string) => void;
+  sauvegarder: () => void;
 };
 
 const estRangee = (jour: string) => { const f = journal().fiches[jour]; return !!f?.rangee && compte(f); };
@@ -29,14 +30,16 @@ function pageDuJour(jour: string, a: Actions, change: () => void, tourner: () =>
   const remplir = () => remplirFiche(page, jour, fiche);
   // C'est souvent d'ici qu'on quitte l'appli, et l'iPhone garde une image du dernier écran : aucun mot de la fiche n'y figure.
   const rangee = () => {
-    const n = joursNotes(journal()).length, f = journal().fiches[jour], nuit = ceSoir() || !!f.verset;
+    const n = joursNotes(journal()).length, f = journal().fiches[jour], nuit = ceSoir() || !!f.verset, copie = sauvegardeAFaire(journal());
     fiche.relire = rangee;
     page.replaceChildren(afficheMuette(jour, f, nuit), reglages(), apresMinuit(jour) || '', h('section', { class: `bande ${nuit ? 'nuit' : 'peche'} centre fin` },
       h('h2', {}, `Ma ${n === 1 ? '1re' : `${n}e`} fiche est rangée`),
       h('p', {}, ceSoir() ? 'C\'est tout pour ce soir. Bonne nuit.' : 'C\'est tout pour aujourd\'hui.'),
       h('button', { class: 'gros', type: 'button', onclick: recap }, 'Revoir mon récap'),
       finitParUnVerset(journal().reglages) && h('button', { class: 'gros doux', type: 'button', onclick: () => a.verset(jour) }, f.verset ? 'Relire mon verset' : 'Finir par un verset'),
-      h('button', { class: 'lien', type: 'button', onclick: () => { remplir(); tourner(); } }, 'Modifier ma fiche')));
+      h('button', { class: 'lien', type: 'button', onclick: () => { remplir(); tourner(); } }, 'Modifier ma fiche'),
+      copie && h('p', { class: 'rappel' }, copie === 'premiere' ? 'Mes fiches n\'existent que dans ce téléphone. ' : 'Ma dernière sauvegarde a plus d\'un mois. ',
+        h('button', { class: 'lien', type: 'button', onclick: a.sauvegarder }, copie === 'premiere' ? 'Faire une sauvegarde' : 'En faire une nouvelle'))));
   };
   if (estRangee(jour)) rangee(); else remplir();
   return { page, relire: () => fiche.relire?.() };

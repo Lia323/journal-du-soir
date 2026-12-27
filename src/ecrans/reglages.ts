@@ -1,12 +1,12 @@
 // Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
-import { changerCode, ouvrirAvecCode } from '../coffre.ts';
-import { dateLongue, h, majuscule } from '../dom.ts';
+import { dateHeure, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
 import { basculerZone, decaler, ecart, jourReel } from '../journal.ts';
 import { garderCles, journal, regler, session } from '../session.ts';
 import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
 import { MENTION, TRADUCTION } from '../versets.ts';
-import { boutonFace, nouveauCode } from './entree.ts';
+import { boutonFace, formulaireCode } from './entree.ts';
+import { blocSauvegarde } from './sauvegarde.ts';
 
 const r = () => journal().reglages;
 
@@ -128,28 +128,7 @@ function blocOuverture(verrouiller: () => void) {
     });
     place.replaceChildren(etatFace, dire(texte), h('button', { class: 'gros doux', type: 'button', onclick: nouveau }, 'Changer mon code'));
   };
-
-  const nouveau = () => {
-    const actuel = h('input', { id: 'code-actuel', type: 'password', autocomplete: 'current-password', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
-    const neuf = nouveauCode(), dit = dire('');
-    const bouton = h('button', { class: 'gros', type: 'submit' }, 'Garder ce nouveau code');
-    place.replaceChildren(h('form', { class: 'pile', novalidate: true, onsubmit: async (e: Event) => {
-      e.preventDefault();
-      dit.textContent = neuf.probleme() ?? '';
-      if (dit.textContent) return;
-      bouton.disabled = true;
-      try {
-        const { cles, brute } = session();
-        if (!(await ouvrirAvecCode(cles, actuel.value))) { dit.textContent = 'Le code actuel n\'est pas le bon.'; return; }
-        await garderCles(await changerCode(cles, brute, neuf.code()));
-        accueil('C\'est fait : mon nouveau code est en place.');
-      } catch (err) {
-        console.error(err);
-        dit.textContent = 'Le nouveau code n\'a pas pu être enregistré. L\'ancien marche toujours.';
-      } finally { bouton.disabled = false; }
-    } }, h('label', { class: 'champ' }, 'Mon code actuel', actuel), neuf.champs, dit, bouton,
-      h('button', { class: 'lien', type: 'button', onclick: () => accueil() }, 'Annuler')));
-  };
+  const nouveau = () => place.replaceChildren(formulaireCode(() => accueil('C\'est fait : mon nouveau code est en place.'), () => accueil()));
 
   accueil();
   return h('section', { class: 'bande creme' },
@@ -162,22 +141,19 @@ function blocOuverture(verrouiller: () => void) {
 }
 
 declare const __MAJ__: string; // posé à la construction, voir vite.config.ts
-const miseAJour = () => {
-  const d = new Date(__MAJ__);
-  return `Dernière mise à jour de Lueur : ${dateLongue(d)} à ${d.getHours()}\u00a0h\u00a0${String(d.getMinutes()).padStart(2, '0')}.`;
-};
 
+type Actions = { fini: () => void; verrouiller: () => void; sauvegarder: () => void; reprendre: () => void };
 /** premier : les petites questions du premier lancement, sans le reste des réglages. */
-export function ecranReglages(premier: boolean, fini: () => void, verrouiller: () => void) {
+export function ecranReglages(premier: boolean, { fini, verrouiller, sauvegarder, reprendre }: Actions) {
   const terminer = () => { if (!r().prets) regler({ prets: true }); fini(); };
   return h('main', { class: 'page' },
     h('header', { class: 'titre' },
       h('h1', {}, premier ? 'Je règle Lueur' : 'Mes réglages'),
       h('p', {}, premier ? 'Quatre petites choses, une minute. Je pourrai tout changer plus tard.' : 'Tout s\'enregistre au fur et à mesure.')),
     blocZones(), blocSeances(), blocCycle(), blocThemes(),
-    !premier && blocOuverture(verrouiller),
+    !premier && [blocOuverture(verrouiller), blocSauvegarde(sauvegarder, reprendre)],
     h('section', { class: 'bande nuit fin' },
-      h('p', {}, 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.'),
+      h('p', {}, premier ? 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.' : 'Tout reste dans ce téléphone, chiffré. Rien n\'en sort, sauf la sauvegarde que je fais moi-même.'),
       h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche'),
-      !premier && [h('p', { class: 'aide centre' }, miseAJour()), h('p', { class: 'aide centre droits' }, MENTION)]));
+      !premier && [h('p', { class: 'aide centre' }, `Dernière mise à jour de Lueur : ${dateHeure(new Date(__MAJ__))}.`), h('p', { class: 'aide centre droits' }, MENTION)]));
 }

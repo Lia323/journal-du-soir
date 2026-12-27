@@ -53,6 +53,8 @@ export type Reglages = {
   verset: boolean;
   /** Minutes en arrière-plan avant de redemander le code. */
   verrou: number;
+  /** Quand la dernière sauvegarde a été faite, en millisecondes. 0 : jamais. */
+  sauvegarde: number;
   maj: number;
 };
 
@@ -64,7 +66,7 @@ export const journalNeuf = (jour = jourCourant()): Journal => ({
   v: 1,
   reglages: {
     prets: false, zones: [], anciennes: [], seances: [], cycle: false, debuts: [], themes: [],
-    eau: [{ le: jour, v: PALIERS.eau[0] }], pas: [{ le: jour, v: PALIERS.pas[0] }], attente: {}, verset: true, verrou: 2, maj: 0,
+    eau: [{ le: jour, v: PALIERS.eau[0] }], pas: [{ le: jour, v: PALIERS.pas[0] }], attente: {}, verset: true, verrou: 2, sauvegarde: 0, maj: 0,
   },
   fiches: {},
 });
@@ -203,4 +205,44 @@ export function reunir(a: Journal, b: Journal): Journal {
   const fiches = { ...a.fiches };
   for (const [jour, f] of Object.entries(b.fiches)) if (!fiches[jour] || f.maj > fiches[jour].maj) fiches[jour] = f;
   return { v: 1, fiches, reglages: b.reglages.maj > a.reglages.maj ? b.reglages : a.reglages };
+}
+
+/* ---- sauvegarde ---- */
+const remplie = (f: Fiche | undefined) => compte(f) || !!f?.eau || !!f?.pas;
+/** Combien de fiches ont été écrites ou corrigées depuis une date. */
+export const ecritesDepuis = (j: Journal, quand: number) => Object.values(j.fiches).filter((f) => remplie(f) && f.maj > quand).length;
+
+/** Faut-il parler de la sauvegarde ? Dès la troisième fiche, puis une fois par mois, s'il y a du nouveau. */
+export function sauvegardeAFaire(j: Journal, maintenant = Date.now()): 'premiere' | 'ancienne' | null {
+  const { sauvegarde } = j.reglages;
+  if (!sauvegarde) return joursNotes(j).length >= 3 ? 'premiere' : null;
+  return maintenant - sauvegarde >= 30 * 864e5 && ecritesDepuis(j, sauvegarde) ? 'ancienne' : null;
+}
+
+const empreinte = (f: Fiche) => JSON.stringify([f.energie, f.humeur, f.sommeil, f.seance, Object.entries(f.zones ?? {}).sort(), f.bien, f.eau, f.pas, f.question, f.reponse, f.verset]);
+/**
+ * Ce qu'une sauvegarde contient, comparé à ce téléphone. manquants : rien d'écrit ici ce jour-là.
+ * recents : la sauvegarde en sait plus. changes : c'est ici que le jour a été changé en dernier.
+ */
+export function comparer(ici: Journal, copie: Journal) {
+  const jours = Object.keys(copie.fiches).filter((d) => remplie(copie.fiches[d])).sort();
+  const autres = jours.filter((d) => remplie(ici.fiches[d]) && empreinte(ici.fiches[d]) !== empreinte(copie.fiches[d]));
+  const recent = (d: string) => copie.fiches[d].maj > ici.fiches[d].maj;
+  return { jours, manquants: jours.filter((d) => !remplie(ici.fiches[d])), recents: autres.filter(recent), changes: autres.filter((d) => !recent(d)) };
+}
+
+/** Reprend ces jours-là d'une sauvegarde. Le reste ne bouge pas : mes réglages gagnent seulement ce qu'il faut pour lire les anciennes fiches. */
+export function reprendre(ici: Journal, copie: Journal, jours: string[]): Journal {
+  const r = ici.reglages, c = copie.reglages, connues = new Set([...ZONES, ...r.zones, ...r.anciennes].map((z) => z.id));
+  const plusTot = (a: Palier[], b: Palier[]) => [...b.filter((p) => p.le < a[0].le), ...a];
+  return {
+    v: 1,
+    fiches: { ...ici.fiches, ...Object.fromEntries(jours.map((d) => [d, copie.fiches[d]])) },
+    reglages: {
+      ...r,
+      anciennes: [...r.anciennes, ...[...c.zones, ...c.anciennes].filter((z) => !connues.has(z.id))],
+      debuts: [...r.debuts, ...c.debuts.filter((d) => r.debuts.every((x) => Math.abs(ecart(x, d)) >= 10))].sort(),
+      eau: plusTot(r.eau, c.eau), pas: plusTot(r.pas, c.pas),
+    },
+  };
 }
