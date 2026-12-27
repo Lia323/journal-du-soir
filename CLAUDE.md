@@ -37,7 +37,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
   - Rappel doux sous « Ma fiche est rangée » : dès la troisième fiche s'il n'y a pas encore de sauvegarde, puis au bout de 30 jours, seulement si une fiche a changé entre-temps.
   - Reprendre une sauvegarde n'enlève jamais rien : sur un téléphone vide elle s'installe, sinon elle ajoute les jours qui manquent. Pour un jour écrit des deux côtés, la version la plus récente gagne, et on peut demander l'autre. L'écran dit ce qui va changer avant de le faire.
   - Pas de bouton « Tout effacer » (décidé) : enlever l'appli fait la même chose, sans risque de le toucher par erreur.
-- Sans internet : Lueur s'ouvre et marche entièrement sans réseau, après une première ouverture avec. Seul le code est gardé pour ça, jamais les fiches. Une ligne en bas des réglages dit quand c'est prêt.
+- Sans internet : Lueur s'ouvre et marche entièrement sans réseau, après une première ouverture avec. Seul le code est gardé pour ça, jamais les fiches. Une ligne en bas des réglages dit où en est la copie : prête pour la prochaine fois, vraiment ouverte (« Lueur s'ouvre aussi sans internet »), ou pourquoi elle n'a pas pu se ranger.
 - Nouvelle version : elle se range en entier pendant qu'on se sert de l'ancienne, puis un message la propose sur l'accueil (« Mettre à jour » ou « Plus tard »). Sans réponse, elle s'ouvre à l'ouverture suivante, ou au retour après le verrouillage. Jamais pendant la fin de journée, et sans perdre un mot en cours.
 - La ligne de points qui montre les pas reste sur la fiche et sur le récap (confirmé après essai).
 - Style : pêche et bleu doux, une version de nuit, un paysage dessiné (le soleil dit l'énergie, le sentier les pas, le lac l'eau). Textes à la première personne. Maquette de référence : la page privée « Maquette journal de bord » sur Claude.
@@ -48,7 +48,18 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
 4. Sauvegarde. **En ligne, essayée sur l'iPhone : le fichier s'enregistre et se rouvre.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
 5. Écriture guidée. **En ligne, à essayer sur l'iPhone.**
-6. Sans internet, et les nouvelles versions qui s'annoncent. **En ligne, à essayer sur l'iPhone en mode avion.**
+6. Sans internet, et les nouvelles versions qui s'annoncent. **En ligne. Le premier essai sur l'iPhone en mode avion n'a pas marché : voir « Mode avion ».**
+
+Ensuite, une pause (décidée le 27/12/2026) : une fois le mode avion réglé, on ne touche plus à Lueur pendant deux semaines, pour voir à l'usage ce qui manque vraiment. Noter ici la date de fin dès que c'est confirmé.
+
+## Mode avion
+- 27/12/2026, version 1.0.0, sur l'iPhone : Lueur ne s'ouvre pas. **La cause n'est pas prouvée.** Sur ordinateur elle s'ouvre, même après avoir tué le navigateur et l'avoir relancé sans réseau, dans Chromium et dans deux générations du moteur de Safari (WebKitGTK 2.52 et 2.54), y compris en venant des versions 0.5, 0.6 et 1.0.0.
+- Ce qui peut l'expliquer : la copie n'était pas encore rangée (le seul échec reproduit : appli fermée avant la fin du premier rangement) ; l'alerte de l'iPhone sur le mode avion, posée par-dessus Lueur ; Face ID seul qui ne répond pas ; un défaut propre à l'iPhone.
+- L'alerte : à chaque ouverture, Safari contacte lui-même le site (connexion, page, `sw.js`), même quand la copie suffit. La page ne peut pas l'en empêcher. Il faut fermer l'alerte : Lueur est derrière.
+- Version 1.0.1 : si la copie n'a pas pu se ranger, Lueur réessaie toute seule tant qu'elle est ouverte. Sans réseau, elle ne demande plus rien d'elle-même. La ligne en bas des réglages dit où en est la copie.
+- Essayé, puis écarté : les chemins directs vers la copie (`addRoutes`, Safari 27), qui éviteraient l'alerte. Dans les deux moteurs, après une vraie fermeture et sans réseau, la page ne se retrouvait plus dans la copie. Ne pas y revenir sans un vrai iPhone pour essayer.
+- Pour vérifier l'ouverture sans réseau, recharger la page ne prouve rien : il faut quitter le navigateur, puis le relancer.
+- Si ça échoue encore : regarder une capture de ce qui s'affiche en mode avion, la ligne en bas des réglages, et la version d'iOS.
 
 ## Technique
 - Vite + TypeScript, sans bibliothèque d'interface. Police Nunito incluse dans l'appli.
@@ -62,7 +73,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Texte des versets : **Segond 21**, recopié mot pour mot du site de l'éditeur (universdelabible.net, « Lire et écouter la Bible »), jamais de mémoire. Seules la majuscule du début et la ponctuation finale changent quand le verset est coupé ; « Eternel » s'écrit sans accent, comme dans cette traduction. Conditions de l'éditeur, lues dans ses mentions légales le 27/12/2026 : pas d'autorisation à demander jusqu'à 500 versets, si ce n'est ni un livre entier, ni plus de 50 % du texte de l'appli, avec la mention exacte (bas des réglages et README). Les versets en font environ un cinquième.
 - `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), écriture (le dernier coin de la fiche), récap, jours (le calendrier), habitudes, soir (la fin de journée), sauvegarde. `src/dessins.ts` : les paysages, de jour et de nuit. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
 - `src/sw.js` : le service worker, qui garde le code dans le téléphone et le donne à chaque ouverture, même avec du réseau. `outils/hors-ligne.ts` le complète à la construction (version et empreintes), `src/hors-ligne.ts` est le côté page. À savoir :
-  - Tout ou rien : un fichier absent, ou d'une autre version, et la nouvelle version n'est pas gardée. GitHub peut mélanger les deux pendant quelques minutes après une mise en ligne.
+  - Tout ou rien : un fichier absent, ou d'une autre version, et la nouvelle version n'est pas gardée. GitHub peut mélanger les deux pendant quelques minutes après une mise en ligne : la page réessaie au bout de 10 secondes, puis de moins en moins souvent.
   - Une version qui planterait au démarrage n'enferme personne : le navigateur cherche la suivante sans l'aide de la page. Il faut alors ouvrir Lueur deux fois.
   - Ne jamais retirer `sw.js` du site : les téléphones garderaient leur version pour toujours. Pour revenir en arrière, republier l'ancien code.
   - Les rangements s'appellent `lueur-` suivi de la date de construction. Une autre appli à la même adresse (`lia323.github.io`) partage ce rangement : ne jamais toucher aux noms qui ne commencent pas par `lueur-`.
@@ -88,4 +99,4 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 ## Ce qui n'a pas pu être testé
 - Sur un vrai iPhone : la couleur de la barre du haut quand la nuit tombe. (Essayée sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
-- Sur un vrai iPhone : l'ouverture en mode avion, avec Face ID et avec le code, puis l'annonce d'une nouvelle version. (Essayées sur ordinateur dans Chromium et dans WebKit, en coupant le site.)
+- Sur un vrai iPhone : l'ouverture en mode avion de la version 1.0.1, avec Face ID et avec le code, puis l'annonce d'une nouvelle version. (Essayées sur ordinateur dans Chromium et dans WebKit, en coupant le site.)

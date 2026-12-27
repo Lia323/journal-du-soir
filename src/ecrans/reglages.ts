@@ -1,7 +1,7 @@
 // Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
 import { dateHeure, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
-import { sansInternet, VERSION } from '../hors-ligne.ts';
+import { direSansInternet, VERSION } from '../hors-ligne.ts';
 import { basculerZone, changerEtape, decaler, ecart, jourReel } from '../journal.ts';
 import { ETAPES, type Etape } from '../questions.ts';
 import { garderCles, journal, regler, session } from '../session.ts';
@@ -154,8 +154,8 @@ type Actions = { fini: () => void; verrouiller: () => void; sauvegarder: () => v
 /** premier : les petites questions du premier lancement, sans le reste des réglages. */
 /** Lueur s'ouvre-t-elle sans internet ? La réponse arrive un instant après l'écran. */
 function ligneSansInternet() {
-  const ligne = h('p', { class: 'aide centre' }, 'Pour s\'ouvrir sans internet, Lueur doit rester ouverte un instant avec du réseau.');
-  void sansInternet().then((oui) => { if (oui) ligne.textContent = 'Lueur s\'ouvre aussi sans internet.'; });
+  const ligne = h('p', { class: 'aide centre' });
+  void direSansInternet((phrase) => { ligne.textContent = phrase; });
   return ligne;
 }
 

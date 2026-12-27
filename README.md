@@ -30,7 +30,7 @@ Chaque envoi sur `main` lance les tests, puis met l'appli en ligne sur GitHub Pa
 
 ## Sans internet, et les mises à jour
 
-`npm run build` écrit aussi `dist/sw.js`, le service worker : la liste des fichiers de cette version, avec l'empreinte SHA-256 de chacun. Le téléphone les range tous d'un coup, ou aucun. La nouvelle version s'ouvre à l'ouverture suivante, ou tout de suite avec « Mettre à jour ».
+`npm run build` écrit aussi `dist/sw.js`, le service worker : la liste des fichiers de cette version, avec l'empreinte SHA-256 de chacun. Le téléphone les range tous d'un coup, ou aucun : dans ce cas, l'appli réessaie toute seule. La nouvelle version s'ouvre à l'ouverture suivante, ou tout de suite avec « Mettre à jour ».
 
 Ne jamais retirer `sw.js` du site : les téléphones garderaient leur dernière version pour toujours. Pour revenir en arrière, publier de nouveau l'ancien code : chaque construction porte une date plus récente, donc elle passe devant.
 

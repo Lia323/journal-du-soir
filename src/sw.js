@@ -12,7 +12,10 @@ const ranger = async () => (await caches.open(RANGEMENT)).addAll(
   Object.entries(FICHIERS).map(([nom, integrity]) => new Request(nom, { cache: 'reload', integrity })));
 
 // Une nouvelle version se range en entier à côté de l'ancienne, qui sert encore. C'est elle qui s'ouvre la fois d'après.
-addEventListener('install', (e) => e.waitUntil(ranger().then(() => skipWaiting())));
+addEventListener('install', (e) => e.waitUntil(ranger().then(() => skipWaiting()).catch(async (raison) => {
+  for (const page of await clients.matchAll({ includeUncontrolled: true })) page.postMessage(String(raison)); // les réglages le diront
+  throw raison;
+})));
 addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 
 addEventListener('fetch', (e) => {

@@ -70,8 +70,9 @@ function quiEcrit(n = 10) {
  * Une page neuve, à l'heure voulue. Toute erreur ou requête vers l'extérieur fait échouer le test.
  * sansInternet : laisser l'appli se garder dans le téléphone. Les autres essais s'en passent, pour aller plus vite.
  */
-async function neuve({ l = 390, ht = 844, sombre = false, visage = false, avant, heure = DIMANCHE, standalone, contexte, contenu, anime = false, adresse = url, sansInternet = false } = {}) {
-  const c = contexte ?? await nav.newContext({ serviceWorkers: sansInternet ? 'allow' : 'block', viewport: { width: l, height: ht }, colorScheme: sombre ? 'dark' : 'light', locale: 'fr-FR', timezoneId: 'Europe/Paris', hasTouch: true, reducedMotion: anime ? 'no-preference' : 'reduce', deviceScaleFactor: IMAGES ? 2 : 1 });
+const telephone = ({ l = 390, ht = 844, sombre = false, anime = false, sansInternet = false } = {}) => ({ serviceWorkers: sansInternet ? 'allow' : 'block', viewport: { width: l, height: ht }, colorScheme: sombre ? 'dark' : 'light', locale: 'fr-FR', timezoneId: 'Europe/Paris', hasTouch: true, reducedMotion: anime ? 'no-preference' : 'reduce', deviceScaleFactor: IMAGES ? 2 : 1 });
+async function neuve({ visage = false, avant, heure = DIMANCHE, standalone, contexte, contenu, adresse = url, ...reste } = {}) {
+  const c = contexte ?? await nav.newContext(telephone(reste));
   const p = await c.newPage();
   p.setDefaultTimeout(9000);
   p.ennuis = [];
@@ -1473,12 +1474,15 @@ const versionDe = (dossier) => readFileSync(join(dossier, 'index.html'), 'utf8')
 const rangements = (p) => p.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).map((q) => new URL(q.url).pathname).sort()]))));
 const annonce = (p) => p.getByText('Une nouvelle version de Lueur est prête.');
 const revenir = async (p, absence = 1000) => { await cacher(p, true); await p.clock.fastForward(absence); await cacher(p, false); };
-const gardee = async (p) => { await bouton(p, 'Mes réglages').click(); await p.getByText('Lueur s\'ouvre aussi sans internet.').waitFor(); await defiler(p, 9999); await photo(p, 'n0-reglages'); await bouton(p, 'Revenir à ma fiche').click(); await p.locator('.accueil').waitFor(); };
+/** Les réglages disent où en est la copie : prête la première fois, puis ouverte, quand c'est vraiment elle qu'on voit. */
+const copie = async (p, phrase, nom) => { await bouton(p, 'Mes réglages').click(); await p.getByText(phrase).waitFor(); await defiler(p, 9999); await photo(p, nom); await bouton(p, 'Revenir à ma fiche').click(); await p.locator('.accueil').waitFor(); };
+const prete = (p) => copie(p, 'Lueur est prête à s\'ouvrir sans internet, dès la prochaine fois.', 'n0-prete');
+const gardee = (p) => copie(p, 'Lueur s\'ouvre aussi sans internet.', 'n0-reglages');
 /** Un site à part, et un journal d'exemple ouvert dessus, prêt à se passer d'internet. */
 async function surSonSite(j = exemple()) {
   const site = await servir(0, { garder: true });
   const p = await remplie(j, { adresse: site.url, sansInternet: true });
-  await gardee(p);
+  await prete(p);
   return { p, site };
 }
 
@@ -1487,9 +1491,13 @@ Object.assign(essais, {
     const site = await servir(0, { garder: true });
     const p = await neuve({ adresse: site.url, sansInternet: true });
     await p.evaluate(() => caches.open('une-autre-appli')); // sur la même adresse, une autre appli a ses propres rangements
-    await pret(p); await gardee(p);
+    await pret(p); await prete(p);
     assert.equal(await p.locator('.bandeau').isVisible(), false); // la première version n'a rien à annoncer
     await p.fill('#humeur', 'Posée'); await attendreEnregistrement(p);
+    // En mode avion, Lueur ne demande rien d'elle-même : l'iPhone peut afficher une alerte à chaque demande.
+    await p.evaluate(() => { const S = ServiceWorkerRegistration.prototype, { update } = S; window.recherches = 0; S.update = function () { window.recherches++; return update.call(this); }; });
+    await p.context().setOffline(true); await revenir(p); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => window.recherches), 0);
+    await p.context().setOffline(false); await revenir(p); await p.waitForFunction(() => window.recherches === 1);
     site.fermer(); // plus de réseau du tout
     await p.reload(); await titre(p, 'Lueur'); await entrerCode(p); await titre(p, '24 janvier');
     assert.equal(await p.inputValue('#humeur'), 'Posée');
@@ -1505,6 +1513,22 @@ Object.assign(essais, {
     const attendus = readdirSync(DIST, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'sw.js').map((f) => '/journal-du-soir/' + join(f.parentPath, f.name).slice(DIST.length).replace(/^index\.html$/, ''));
     assert.deepEqual(range[noms.find((n) => n.startsWith('lueur-'))], attendus.sort());
     return p;
+  },
+  'sans internet : complètement fermée, Lueur se rouvre': async () => {
+    // Un vrai navigateur, qu'on quitte puis qu'on relance, comme l'appli qu'on balaie vers le haut : recharger la page ne prouve pas la même chose.
+    const site = await servir(0, { garder: true }), dossier = mkdtempSync(join(tmpdir(), 'lueur-'));
+    versions.push(dossier);
+    const lancer = () => chromium.launchPersistentContext(dossier, telephone({ sansInternet: true }));
+    let c = await lancer(), p = await neuve({ contexte: c, adresse: site.url, contenu: await coffreAvec(exemple()) });
+    await entrerCode(p); await titre(p, '24 janvier'); await prete(p);
+    await p.fill('#humeur', 'Posée'); await attendreEnregistrement(p); assert.deepEqual(p.ennuis, []);
+    await c.close(); site.fermer();
+    for (const mot of ['Posée', 'Tranquille']) {
+      c = await lancer(); p = await neuve({ contexte: c, adresse: site.url });
+      await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await p.inputValue('#humeur'), mot); await gardee(p);
+      if (mot === 'Tranquille') return p;
+      await p.fill('#humeur', 'Tranquille'); await attendreEnregistrement(p); assert.deepEqual(p.ennuis, []); await c.close();
+    }
   },
   'sans internet : une nouvelle version se propose, et rien ne se perd': async () => {
     const { p, site } = await surSonSite();
@@ -1534,6 +1558,13 @@ Object.assign(essais, {
   'sans internet : une version incomplète ou mélangée n\'est jamais gardée': async () => {
     const { p, site } = await surSonSite();
     const b = await construire(), avant = await ouverte(p), style = fichier(b, '.css'), bon = readFileSync(style);
+    // Sur un téléphone neuf, sans copie d'avant : les réglages disent que ça n'a pas marché, et Lueur réessaie toute seule.
+    const melange = await construire(), image = join(melange, 'icones', 'icone-512.png'), bonne = readFileSync(image); appendFileSync(image, 'x');
+    const autre = await servir(0, { garder: true, racine: melange }), q = await remplie(exemple(), { adresse: autre.url, sansInternet: true });
+    await bouton(q, 'Mes réglages').click(); await q.getByText(/^Lueur n'a pas encore réussi à se garder dans ce téléphone\. .+ \(.+\)$/).waitFor();
+    for (const [width, height] of [[320, 568], [375, 667], [430, 932], [390, 844]]) { await q.setViewportSize({ width, height }); await defiler(q, 9999); assert.deepEqual(await mesurer(q), []); await photo(q, `n0-echec-${width}`); }
+    writeFileSync(image, bonne); await q.clock.fastForward(10_500); await q.getByText('Lueur est prête à s\'ouvrir sans internet, dès la prochaine fois.').waitFor();
+    autre.fermer(); await q.reload(); await entrerCode(q); await titre(q, '24 janvier'); await gardee(q); await q.context().close();
     const nEstPasGardee = async () => {
       await revenir(p); await p.waitForTimeout(1200); assert.equal(await annonce(p).isVisible(), false);
       await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await ouverte(p), avant);
@@ -1562,7 +1593,7 @@ Object.assign(essais, {
     const { p, site } = await surSonSite();
     await p.evaluate(async () => { for (const n of await caches.keys()) await caches.delete(n); });
     await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); await gardee(p);
-    site.fermer(); await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    site.fermer(); await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); await gardee(p);
     return p;
   },
 });
