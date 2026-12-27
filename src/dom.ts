@@ -23,6 +23,16 @@ export function h<N extends keyof HTMLElementTagNameMap>(nom: N, attributs: Reco
   return e;
 }
 
+/** Un champ de texte qui grandit avec ce que j'écris. */
+export function zoneTexte(attributs: Record<string, unknown>, valeur: string | undefined, change: (t: string | undefined) => void) {
+  const t = h('textarea', { maxlength: 4000, ...attributs });
+  t.value = valeur ?? '';
+  const grandir = () => { t.style.height = 'auto'; if (t.value) t.style.height = `${t.scrollHeight + 3}px`; };
+  t.addEventListener('input', () => { grandir(); change(t.value.trim() || undefined); });
+  if (valeur) requestAnimationFrame(grandir);
+  return t;
+}
+
 /** Une petite fenêtre par-dessus l'écran. contenu reçoit de quoi la fermer. */
 export function fenetre(titre: string, contenu: (fermer: () => void) => Enfant[]) {
   const d = h('dialog', { class: 'fenetre', 'aria-labelledby': 'fenetre-titre' });

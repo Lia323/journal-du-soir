@@ -1,7 +1,8 @@
 // Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
 import { dateHeure, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
-import { basculerZone, decaler, ecart, jourReel } from '../journal.ts';
+import { basculerZone, changerEtape, decaler, ecart, jourReel } from '../journal.ts';
+import { ETAPES, type Etape } from '../questions.ts';
 import { garderCles, journal, regler, session } from '../session.ts';
 import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
 import { MENTION, TRADUCTION } from '../versets.ts';
@@ -94,12 +95,19 @@ function blocCycle() {
     pastilles([{ valeur: true, nom: 'Je le suis' }, { valeur: false, nom: 'Non merci' }], (v) => r().cycle === v, (v) => { regler({ cycle: v }); peindre(); }), place);
 }
 
-function blocThemes() {
+function blocThemes(premier: boolean) {
   const place = h('div', { class: 'option' });
-  const peindre = () => place.replaceChildren(...(r().themes.includes('foi') ? [
+  const etapes = () => [
+    h('h3', {}, 'Ma question du soir'),
+    pastilles(([1, 2, 3] as Etape[]).map((valeur) => ({ valeur, nom: ETAPES[valeur].nom })), (e) => r().ecriture.etape === e,
+      (e) => { if (e !== r().ecriture.etape) regler(changerEtape(journal(), e)); }, { classe: 'segments' }),
+    h('p', { class: 'aide' }, 'L\'appli me propose l\'étape suivante après une dizaine de textes. Je peux aussi choisir ici, et revenir en arrière.')];
+  const verset = () => [
     h('h3', {}, 'Finir la journée par un verset'),
     h('p', { class: 'aide' }, `Après ma fiche : un verset d'encouragement, puis un moment pour prier. Traduction : ${TRADUCTION}.`),
-    pastilles([{ valeur: true, nom: 'Oui' }, { valeur: false, nom: 'Non merci' }], (v) => r().verset === v, (v) => regler({ verset: v }))] : []));
+    pastilles([{ valeur: true, nom: 'Oui' }, { valeur: false, nom: 'Non merci' }], (v) => r().verset === v, (v) => regler({ verset: v }))];
+  // Au premier lancement, tout le monde commence par la première étape.
+  const peindre = () => place.replaceChildren(...(r().themes.length && !premier ? etapes() : []), ...(r().themes.includes('foi') ? verset() : []));
   peindre();
   return h('section', { class: 'bande bleu' },
     h('h2', {}, 'Mes thèmes d\'écriture'),
@@ -150,7 +158,7 @@ export function ecranReglages(premier: boolean, { fini, verrouiller, sauvegarder
     h('header', { class: 'titre' },
       h('h1', {}, premier ? 'Je règle Lueur' : 'Mes réglages'),
       h('p', {}, premier ? 'Quatre petites choses, une minute. Je pourrai tout changer plus tard.' : 'Tout s\'enregistre au fur et à mesure.')),
-    blocZones(), blocSeances(), blocCycle(), blocThemes(),
+    blocZones(), blocSeances(), blocCycle(), blocThemes(premier),
     !premier && [blocOuverture(verrouiller), blocSauvegarde(sauvegarder, reprendre)],
     h('section', { class: 'bande nuit fin' },
       h('p', {}, premier ? 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.' : 'Tout reste dans ce téléphone, chiffré. Rien n\'en sort, sauf la sauvegarde que je fais moi-même.'),

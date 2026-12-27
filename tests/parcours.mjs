@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chiffrer, cleDonnees, creerCles } from '../src/coffre.ts';
 import { journalNeuf } from '../src/journal.ts';
+import { QUESTIONS, retrouver } from '../src/questions.ts';
 import { faireSauvegarde, lireSauvegarde, ouvrirSauvegarde } from '../src/sauvegarde.ts';
 import { ZONES } from '../src/textes.ts';
 import { servir } from './serveur.mjs';
@@ -46,6 +47,18 @@ function exemple() {
   remplir('2027-01-09', { energie: 3, humeur: 'joyeuse', sommeil: 'profond', seance: 1, zones: { mollets: 'souples', coude: 'calme' }, bien: 'Un repas en terrasse', eau: 50, pas: 6200 });
   remplir('2027-01-12', { bien: 'Une sieste' }); // sans énergie : pas de soleil
   remplir('2027-01-23', { energie: 1, humeur: 'lasse', sommeil: 'court', seance: 1, zones: { mollets: 'courbaturés' }, bien: 'Rentrer au chaud', reponse: 'une ligne\npuis une autre', question: 'Demain, j\'aimerais…', theme: 'envies' });
+  return j;
+}
+
+/** Le même, avec n textes déjà écrits au fil du mois. */
+function quiEcrit(n = 10) {
+  const j = exemple();
+  j.reglages.themes = ['foi', 'emotions', 'envies', 'corps'];
+  delete j.fiches['2027-01-23'].reponse;
+  for (let k = 0; k < n; k++) {
+    const jour = `2027-01-${String(k + 4).padStart(2, '0')}`, { texte, theme } = QUESTIONS[1].emotions[k % 10];
+    j.fiches[jour] = { ...j.fiches[jour], energie: 2, reponse: 'un exemple de réponse', question: texte, theme, rangee: true, maj: 5 };
+  }
   return j;
 }
 
@@ -1146,7 +1159,118 @@ const essais = {
     return p;
   },
 };
+/** La question affichée, telle qu'elle est écrite dans questions.ts. */
+const questionPosee = async (p) => retrouver((await p.textContent('#question')).replaceAll('\u00a0', ' '));
+Object.assign(essais, {
+  'écriture : l\'étape suivante se propose, puis des questions ouvertes': async () => {
+    const p = await remplie(quiEcrit(10), {});
+    const carte = p.locator('.fin .proposition');
+    await p.getByText('J\'ai déjà écrit 10 textes. J\'essaie quelques lignes\u00a0?').waitFor();
+    assert.equal((await questionPosee(p)).etape, 1);
+    assert.equal(await p.locator('#piste').isVisible(), false);
+    assert.equal(await p.getByRole('button', { name: /^Plutôt/ }).isVisible(), false);
+    await carte.scrollIntoViewIfNeeded(); await defiler(p, 9999); await photo(p, 'e1-proposition');
+    await bouton(p, 'J\'essaie').click();
+    await p.getByText('C\'est parti pour quelques lignes. Je peux revenir en arrière dans mes réglages.').waitFor();
+    const q = await questionPosee(p);
+    assert.equal(q.etape, 2); assert.equal(q.theme, 'corps'); // un dimanche : le quatrième thème
+    assert.equal((await p.textContent('#piste')).replaceAll('\u00a0', ' '), q.piste);
+    assert.match(await p.textContent('.fin .aide'), /^Facultatif. Deux ou trois phrases, c'est déjà bien/);
+    await defiler(p, 9999); await photo(p, 'e2-lignes');
+    // Un soir fatigué : une phrase à compléter, sans rien changer à mon étape.
+    await bouton(p, 'Plutôt une phrase à compléter').click();
+    assert.equal((await questionPosee(p)).etape, 1); assert.equal(await p.locator('#piste').isVisible(), false);
+    await p.fill('#reponse', 'Première ligne.\nDeuxième ligne.\n\nUn autre paragraphe, un peu plus long que les autres pour qu\'il passe à la ligne et que le texte dépasse cent quarante signes en tout.');
+    // Ce que j'ai écrit reste, même si je change de question.
+    await bouton(p, 'Plutôt quelques lignes').click();
+    assert.equal((await questionPosee(p)).texte, q.texte);
+    await bouton(p, 'Une autre question').click();
+    const gardee = await questionPosee(p);
+    assert.equal(gardee.etape, 2); assert.notEqual(gardee.texte, q.texte);
+    assert.match(await p.inputValue('#reponse'), /^Première ligne\.\nDeuxième/);
+    await attendreEnregistrement(p);
+    await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    assert.equal((await questionPosee(p)).texte, gardee.texte);
+    assert.equal(await p.locator('.fin .proposition').isVisible(), false);
+    // Le champ montre tout ce que j'ai écrit, sans défiler dedans.
+    assert.ok(await p.locator('#reponse').evaluate((e) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(e.scrollHeight <= e.clientHeight + 1))))));
+    await defiler(p, 9999); await photo(p, 'e3-ecrit');
+    await bouton(p, 'Voir mon récap').click();
+    const lu = p.locator('.recap .nuit .citation');
+    assert.match(await lu.innerText(), /^Première ligne\.\nDeuxième ligne\.\n\nUn autre/);
+    await defiler(p, 9999); await photo(p, 'e4-recap');
+    await finir(p);
+    // Dans les réglages, je choisis moi-même. Le texte de ce soir garde sa question.
+    await bouton(p, 'Mes réglages').click();
+    const mien = (n) => p.locator('.option').getByRole('button', { name: n, exact: true });
+    assert.equal(await mien('Quelques lignes').getAttribute('aria-pressed'), 'true');
+    await mien('Une question ouverte').scrollIntoViewIfNeeded(); await photo(p, 'e5-reglages');
+    await mien('Une question ouverte').click();
+    await bouton(p, 'Revenir à ma fiche').click(); await bouton(p, 'Modifier ma fiche').click();
+    assert.equal((await questionPosee(p)).texte, gardee.texte);
+    await attendreEnregistrement(p);
+    // Le lendemain : une question ouverte, avec de quoi se lancer.
+    await p.clock.setFixedTime(new Date('2027-01-25T22:05:00+01:00'));
+    await p.reload(); await entrerCode(p); await titre(p, '25 janvier');
+    const ouverte = await questionPosee(p);
+    assert.equal(ouverte.etape, 3); assert.equal(ouverte.theme, 'foi');
+    assert.equal(await p.textContent('#piste'), `Pour commencer\u00a0: «\u00a0${ouverte.piste}\u00a0»`);
+    assert.equal(await p.locator('.fin .proposition').isVisible(), false);
+    await defiler(p, 9999); await photo(p, 'e6-ouverte');
+    await bouton(p, 'Plutôt une phrase à compléter').click(); assert.equal((await questionPosee(p)).etape, 1);
+    await bouton(p, 'Plutôt une question ouverte').click(); assert.equal((await questionPosee(p)).texte, ouverte.texte);
+    return p;
+  },
+  'écriture : « Pas encore » laisse la question tranquille': async () => {
+    const p = await remplie(quiEcrit(10), {});
+    // Un jour passé n'est pas le moment d'en parler.
+    await bouton(p, 'Mes jours').click(); await bouton(p, 'Vendredi 22 janvier, remplir ma fiche').click();
+    await p.locator('main:not(.sections > *) #question, main #question').first().waitFor();
+    assert.equal(await p.locator('main .proposition:visible').count(), 0);
+    await bouton(p, 'Fermer').click();
+    await bouton(p, 'Aujourd\'hui').click();
+    await bouton(p, 'Pas encore').click();
+    await p.getByText('Je continue comme ça. La question reviendra plus tard, sans insister.').waitFor();
+    assert.equal((await questionPosee(p)).etape, 1);
+    await attendreEnregistrement(p);
+    await p.clock.setFixedTime(new Date('2027-01-25T22:05:00+01:00'));
+    await p.reload(); await entrerCode(p); await titre(p, '25 janvier');
+    assert.equal(await p.locator('.fin .proposition').isVisible(), false);
+    assert.equal((await questionPosee(p)).etape, 1);
+    // Sans thème, une question libre, et pas d'étape à choisir.
+    await bouton(p, 'Mes réglages').click();
+    for (const t of ['Foi', 'Émotions', 'Envies et projets', 'Corps']) await p.locator('.mots button', { hasText: t }).click();
+    assert.equal(await p.getByText('Ma question du soir').count(), 0);
+    await bouton(p, 'Revenir à ma fiche').click();
+    assert.equal(await p.textContent('#question'), 'Ce soir, j\'ai envie d\'écrire…');
+    assert.equal(await bouton(p, 'Une autre question').isVisible(), false);
+    return p;
+  },
+});
 for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, true], [430, 932, false]]) {
+  essais[`écriture, toutes les questions : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {
+    const p = await remplie(quiEcrit(10), { l, ht, sombre });
+    assert.deepEqual(await mesurer(p), []); await defiler(p, 9999); await photo(p, `e${l}-1-carte`);
+    await bouton(p, 'J\'essaie').click(); await defiler(p, 9999); await photo(p, `e${l}-2-lignes`);
+    for (const e of [2, 3]) {
+      const vues = new Set(), n = Object.values(QUESTIONS[e]).flat().length;
+      let haute = 0;
+      for (let k = 0; k < n; k++) {
+        const q = await questionPosee(p);
+        assert.equal(q.etape, e); vues.add(q.texte);
+        assert.deepEqual(await mesurer(p), [], q.texte);
+        const h = await p.locator('.fin').evaluate((x) => x.scrollHeight);
+        if (h > haute) { haute = h; await defiler(p, 9999); await photo(p, `e${l}-${e}-haute`); }
+        await bouton(p, 'Une autre question').click();
+      }
+      assert.equal(vues.size, n); // on fait le tour sans en voir deux fois la même
+      if (e === 3) break;
+      await bouton(p, 'Mes réglages').click(); await p.locator('.option').getByRole('button', { name: 'Une question ouverte', exact: true }).click();
+      assert.deepEqual(await mesurer(p), []); await photo(p, `e${l}-reglages`);
+      await bouton(p, 'Revenir à ma fiche').click();
+    }
+    return p;
+  };
   essais[`tailles : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {
     const p = await neuve({ l, ht, sombre });
     const s = (n) => photo(p, `t${l}-${n}`);

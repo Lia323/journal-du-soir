@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as j from '../src/journal.ts';
-import { QUESTIONS, ZONES, motsDeZone, questionsDuSoir, type Theme } from '../src/textes.ts';
+import { ZONES, motsDeZone } from '../src/textes.ts';
 import { MENTION, VERSETS, verset, versetDuSoir } from '../src/versets.ts';
 
 const vide = () => j.journalNeuf('2027-01-01');
@@ -218,29 +218,6 @@ test('un journal illisible est refusé, un vieux journal est complété', () => 
   assert.throws(() => j.migrer({ v: 99, fiches: {} }));
   const vieux = j.migrer({ v: 1, fiches: {}, reglages: { prets: true } }).reglages;
   assert.deepEqual([vieux.prets, vieux.verrou, vieux.anciennes, vieux.attente, vieux.verset], [true, 2, [], {}, true]);
-});
-
-test('questions : 3, 2, 1 et 1 soirs sur 7, dans l\'ordre choisi', () => {
-  const themes: Theme[] = ['envies', 'corps', 'foi', 'emotions'];
-  const n: Record<string, number> = {};
-  for (let d = 20000; d < 20007; d++) { const t = questionsDuSoir(themes, d, new Map())[0].theme; n[t] = (n[t] ?? 0) + 1; }
-  assert.deepEqual(n, { envies: 3, corps: 2, foi: 1, emotions: 1 });
-  assert.deepEqual(questionsDuSoir([], 3, new Map()), []);
-  for (let d = 0; d < 7; d++) assert.equal(questionsDuSoir(['foi'], d, new Map())[0].theme, 'foi');
-});
-
-test('une question déjà répondue ne revient pas avant les autres du thème', () => {
-  const faites = new Map([[QUESTIONS.corps[0], 1], [QUESTIONS.corps[1], 1]]);
-  const s = questionsDuSoir(['corps'], 0, faites).map((q) => q.texte);
-  assert.equal(s[0], QUESTIONS.corps[2]);
-  assert.deepEqual(new Set(s), new Set(QUESTIONS.corps));
-  assert.equal(s.at(-1), QUESTIONS.corps[1]);
-});
-
-test('toutes les questions sont proposées une seule fois par soir', () => {
-  const s = questionsDuSoir(['foi', 'emotions', 'envies', 'corps'], 4, new Map()).map((q) => q.texte);
-  assert.equal(new Set(s).size, s.length);
-  assert.equal(s.length, Object.values(QUESTIONS).flat().length);
 });
 
 test('les mots des zones sont bien accordés', () => {

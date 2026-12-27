@@ -1,9 +1,10 @@
 // La fiche d'un jour à remplir : de haut en bas, tout s'enregistre au fur et à mesure.
 import { NIVEAUX, paysage, vignette } from '../dessins.ts';
-import { dateLongue, dessin, fenetre, h, icone, jourComplet, jourSemaine, litres, majuscule, nombre, typo } from '../dom.ts';
-import { compte, decaler, ecart, jourCourant, jourCycle, jourReel, motsProposes, palier, pourLeDessin, seanceProbable, versDate, type Energie, type Fiche, type Seance } from '../journal.ts';
+import { dateLongue, dessin, fenetre, h, icone, jourComplet, jourSemaine, litres, majuscule, nombre, zoneTexte } from '../dom.ts';
+import { compte, decaler, jourCourant, jourCycle, jourReel, motsProposes, palier, pourLeDessin, seanceProbable, versDate, type Energie, type Fiche, type Seance } from '../journal.ts';
 import { enregistrer, journal, noter } from '../session.ts';
-import { HUMEURS, motsDeZone, QUESTION_LIBRE, questionsDuSoir, SOMMEILS, THEMES } from '../textes.ts';
+import { HUMEURS, motsDeZone, SOMMEILS } from '../textes.ts';
+import { coinEcriture } from './ecriture.ts';
 import { choixDate, enleverDebut, noterDebut } from './reglages.ts';
 
 const SEANCES: [Seance, string][] = [[1, 'Jour de séance'], [2, 'Lendemain'], [0, 'Passer']];
@@ -43,15 +44,6 @@ function champMot(o: { id: string; titre: string; precision?: string; valeur: st
   return h('div', {}, h('label', { class: 'champ titre-champ' }, h('span', {}, o.titre, o.precision && h('small', {}, ` ${o.precision}`)), champ), h('div', { class: 'mots' }, boutons));
 }
 
-const zoneTexte = (attributs: Record<string, unknown>, valeur: string | undefined, change: (t: string | undefined) => void) => {
-  const t = h('textarea', { ...attributs, maxlength: 4000 });
-  t.value = valeur ?? '';
-  const grandir = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 3}px`; };
-  t.addEventListener('input', () => { grandir(); change(t.value.trim() || undefined); });
-  if (valeur) requestAnimationFrame(grandir);
-  return t;
-};
-
 /** Entre minuit et 4 h, on est encore sur la fiche de la veille : autant le dire. */
 export const apresMinuit = (jour: string) => jour === jourCourant() && jourReel() !== jour && h('p', { class: 'minuit' }, dessin(icone.lune),
   h('span', {}, `Il est passé minuit : c'est encore ma fiche de ${jourSemaine(versDate(jour))}. Celle de ${jourSemaine(versDate(jourReel()))} commence à 4 h.`));
@@ -71,7 +63,7 @@ export type OptionsFiche = {
 
 /** Remplit la page avec la fiche d'un jour. Rien n'est créé tant que je n'ai rien écrit. */
 export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): void {
-  const j = journal(), { zones, themes, cycle, debuts } = j.reglages, d = versDate(jour);
+  const j = journal(), { zones, cycle, debuts } = j.reglages, d = versDate(jour);
   let f: Fiche = j.fiches[jour] ?? { maj: 0 };
   const dit = h('p', { class: 'message', role: 'status' });
 
@@ -123,22 +115,6 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
   pas.addEventListener('blur', () => { pas.value = f.pas ? nombre(f.pas) : ''; });
   pas.addEventListener('keydown', (e) => { if (e.key === 'Enter') pas.blur(); });
 
-  /* ---- écriture ---- */
-  const faites = new Map<string, number>();
-  for (const [autre, x] of Object.entries(j.fiches)) if (autre !== jour && x.reponse && x.question) faites.set(x.question, (faites.get(x.question) ?? 0) + 1);
-  const liste = questionsDuSoir(themes, ecart('2026-01-05', jour), faites);
-  let rang = Math.max(0, liste.findIndex((q) => q.texte === f.question));
-  const enCours = () => (f.reponse && f.question ? { theme: f.theme, texte: f.question } : liste[rang] ?? { theme: undefined, texte: QUESTION_LIBRE });
-  const question = h('p', { class: 'question', id: 'question' }), theme = h('span', { class: 'etiquette' });
-  const peindreQuestion = () => { const q = enCours(); question.textContent = typo(q.texte); theme.textContent = q.theme ? THEMES[q.theme] : ''; theme.hidden = !q.theme; };
-  const reponse = zoneTexte({ id: 'reponse', rows: 3, placeholder: 'Quelques mots suffisent', 'aria-labelledby': 'question' }, f.reponse, (t) => { const q = enCours(); change({ reponse: t, question: q.texte, theme: q.theme }); });
-  const suivante = () => {
-    rang = (rang + 1) % liste.length;
-    if (f.reponse) change({ question: liste[rang].texte, theme: liste[rang].theme });
-    peindreQuestion();
-  };
-  peindreQuestion();
-
   const finir = () => {
     if (!compte(f)) { dit.textContent = 'Un seul mot suffit, ou juste mon énergie.'; return; }
     change({ rangee: true });
@@ -158,9 +134,7 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
       h('div', {}, h('p', {}, eau, h('br'), `sur ${litres(but)}${o.passe ? '' : ' aujourd\'hui'}`), h('div', { class: 'verser' },
         h('button', { class: 'moins', type: 'button', 'aria-label': 'Enlever 25 cl', onclick: () => verser(-25) }, '−'), h('button', { type: 'button', onclick: () => verser(25) }, '+ 25 cl'))),
       h('div', {}, h('p', {}, h('b', {}, 'Mes pas'), h('br'), 'Le nombre est dans l\'app Santé'), pas))),
-    h('section', { class: 'bande nuit fin' }, h('h2', {}, 'Si j\'ai envie d\'écrire'), h('p', { class: 'aide' }, liste.length ? 'Facultatif. Une phrase à compléter, c\'est déjà bien.' : 'Facultatif. Quelques mots, c\'est déjà bien.'),
-      question, reponse,
-      h('div', { class: 'ligne entre' }, theme, liste.length > 1 && h('button', { class: 'lien', type: 'button', onclick: suivante }, 'Une autre question')),
+    h('section', { class: 'bande nuit fin' }, h('h2', {}, 'Si j\'ai envie d\'écrire'), coinEcriture(jour, { passe: o.passe, fiche: () => f, change }),
       h('button', { class: 'gros peche', type: 'button', onclick: finir }, 'Voir mon récap'), dit,
       h('p', { class: 'aide centre' }, 'Tout s\'enregistre au fur et à mesure, dans ce téléphone.')),
   ].filter((x) => x instanceof HTMLElement));

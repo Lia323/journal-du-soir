@@ -27,6 +27,9 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Pas : saisis à la main (une page web ne peut pas lire l'app Santé), avec la moyenne de la semaine comme repère. Paliers de 6 000 à 10 000. Le suivant est proposé quand une semaine entière tient le palier en moyenne (au moins 5 jours notés), « si elle s'est passée sans gêne ».
 - Pour les deux : un nouveau palier commence toujours le lendemain, pour que ce qui est fait aujourd'hui reste fait. « Pas encore » fait taire la question une semaine. On peut redescendre quand on veut, et un jour sans rien de noté n'est jamais compté comme un zéro.
 - Écriture facultative : une question par soir, en trois étapes (phrase à compléter, quelques lignes, question ouverte). On avance selon le nombre de textes écrits, pas selon les dates.
+  - L'étape suivante se propose après dix textes, avant d'écrire et jamais pendant. « Pas encore » la fait taire pour cinq textes. Les réglages permettent de choisir, et de revenir en arrière.
+  - À chaque soir sa question, même si celle de la veille est restée sans réponse. Une question répondue ne revient que quand tout son thème est passé.
+  - Aux étapes 2 et 3, une piste aide à démarrer : trois choses à raconter, ou des premiers mots. « Plutôt une phrase à compléter » dépanne un soir, sans changer d'étape.
 - Sauvegarde : un seul fichier chiffré, à ranger hors du téléphone (iCloud Drive conseillé). Code oublié = données perdues, dit clairement avant de créer le code.
   - Le code se retape à chaque sauvegarde : avec Face ID on ne le tape plus jamais, et une sauvegarde ne sert à rien s'il est oublié. S'il l'est, Face ID permet d'en choisir un autre.
   - Rappel doux sous « Ma fiche est rangée » : dès la troisième fiche s'il n'y a pas encore de sauvegarde, puis au bout de 30 jours, seulement si une fiche a changé entre-temps.
@@ -39,8 +42,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 1. Base, code, chiffrement, fiche du jour. **En ligne, essayée sur l'iPhone.**
 2. Récap dessiné et « Mes jours ». **En ligne, essayée sur l'iPhone.**
 3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
-4. Sauvegarde. **← construite, à essayer sur l'iPhone.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
-5. Écriture guidée (étapes 2 et 3 des questions).
+4. Sauvegarde. **En ligne, à essayer sur l'iPhone.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
+5. Écriture guidée. **En ligne, à essayer sur l'iPhone.**
 6. Hors connexion, installation.
 
 ## Technique
@@ -50,10 +53,10 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - `src/session.ts` : le journal lisible n'existe qu'en mémoire, entre l'ouverture et le verrouillage.
 - `src/sauvegarde.ts` : le format du fichier (décrit dans le README, pour pouvoir le rouvrir sans l'appli). Chaque fichier a sa propre clé, enfermée par le code. Il est relu et rouvert avant d'être donné. `tests/sauvegarde-v1.lueur` est la toute première (réponses inventées) : elle doit s'ouvrir dans toutes les versions suivantes.
 - `src/fichiers.ts` : la fenêtre de partage de l'iPhone. Le fichier est prêt avant le toucher, sinon l'iPhone refuse. Pas de téléchargement direct sur iPhone, sauf si le partage échoue : dans une appli installée, il peut laisser l'écran sans retour. Le champ qui choisit un fichier n'impose aucun type : Safari griserait le nôtre.
-- `src/journal.ts` : les règles (jour en cours, cycle, séances, paliers, reprise d'une sauvegarde). `src/textes.ts` : les mots proposés et les questions.
+- `src/journal.ts` : les règles (jour en cours, cycle, séances, paliers, reprise d'une sauvegarde). `src/textes.ts` : les mots proposés. `src/questions.ts` : les questions du soir et leur ordre. Une fiche garde le texte de sa question : en changer un ne casse rien, mais la question compte alors comme jamais posée. Ton des questions : à la première personne, sans reproche, sans performance ni « victoire ».
 - `src/versets.ts` : 56 références (68 versets), rangées par niveau d'énergie. La fiche ne garde que la référence (« Psaume 4.9 ») : ne jamais en changer ni en enlever une, sinon le verset disparaît des anciens récaps. Le verset du soir est le moins vu, en commençant par ceux qui vont avec l'énergie du jour.
-- Texte des versets : **Segond 21**, recopié mot pour mot du site de l'éditeur (universdelabible.net, « Lire et écouter la Bible »), jamais de mémoire. Seules la majuscule du début et la ponctuation finale changent quand le verset est coupé ; « Eternel » s'écrit sans accent, comme dans cette traduction. Conditions de l'éditeur, lues dans ses mentions légales le 27/12/2026 : pas d'autorisation à demander jusqu'à 500 versets, si ce n'est ni un livre entier, ni plus de 50 % du texte de l'appli, avec la mention exacte (bas des réglages et README). Les versets en font environ 42 % : n'en ajouter que si le reste du texte grandit.
-- `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), récap, jours (le calendrier), habitudes, soir (la fin de journée), sauvegarde. `src/dessins.ts` : les paysages, de jour et de nuit. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
+- Texte des versets : **Segond 21**, recopié mot pour mot du site de l'éditeur (universdelabible.net, « Lire et écouter la Bible »), jamais de mémoire. Seules la majuscule du début et la ponctuation finale changent quand le verset est coupé ; « Eternel » s'écrit sans accent, comme dans cette traduction. Conditions de l'éditeur, lues dans ses mentions légales le 27/12/2026 : pas d'autorisation à demander jusqu'à 500 versets, si ce n'est ni un livre entier, ni plus de 50 % du texte de l'appli, avec la mention exacte (bas des réglages et README). Les versets en font environ un cinquième.
+- `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), écriture (le dernier coin de la fiche), récap, jours (le calendrier), habitudes, soir (la fin de journée), sauvegarde. `src/dessins.ts` : les paysages, de jour et de nuit. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
 - CSP stricte, sans style en ligne : pas de `style="…"` dans le HTML, des classes ou `element.style`. `vite dev` ne la respecte pas, donc on vérifie toujours sur la version construite.
 - Le chiffrement et la base changent rarement : tout changement de format doit relire les anciens journaux (`migrer`). `tests/journal-etape-1.json` est un journal créé par la toute première version en ligne (réponses inventées) : il doit s'ouvrir dans toutes les suivantes. L'appli sert pour de vrai : ce format ne doit jamais casser.
 - `npm run e2e` : le parcours complet dans Chromium, avec un faux Face ID. Il vérifie aussi qu'aucune requête ne sort, que rien n'est lisible dans le téléphone et que rien ne dépasse de 320 à 430 px.

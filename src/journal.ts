@@ -1,5 +1,6 @@
 // Ce que contient le journal, et les petites règles de l'appli (jour en cours, cycle, séances, paliers).
 // Aucune donnée personnelle ici : tout se règle dans l'appli et reste dans le téléphone.
+import type { Etape } from './questions.ts';
 import { ZONES, type Theme, type Zone } from './textes.ts';
 
 export type Energie = 1 | 2 | 3;
@@ -49,6 +50,8 @@ export type Reglages = {
   pas: Palier[];
   /** « Pas encore » : le palier suivant n'est pas reproposé avant ce jour. */
   attente: Partial<Record<Habitude, string>>;
+  /** Où j'en suis dans l'écriture du soir, et à partir de combien de textes l'étape suivante se propose. */
+  ecriture: { etape: Etape; prochain: number };
   /** Finir la journée par un verset, si la foi fait partie de mes thèmes. */
   verset: boolean;
   /** Minutes en arrière-plan avant de redemander le code. */
@@ -62,11 +65,14 @@ export type Journal = { v: 1; reglages: Reglages; fiches: Record<string, Fiche> 
 
 export const PALIERS: Record<Habitude, number[]> = { eau: [50, 75, 100, 125, 150, 175, 200], pas: [6000, 7000, 8000, 9000, 10000] };
 
+/** Une dizaine de textes pour être à l'aise avec une étape d'écriture. « Pas encore » en laisse cinq de plus. */
+const ASSEZ = 10, ENCORE = 5;
+
 export const journalNeuf = (jour = jourCourant()): Journal => ({
   v: 1,
   reglages: {
     prets: false, zones: [], anciennes: [], seances: [], cycle: false, debuts: [], themes: [],
-    eau: [{ le: jour, v: PALIERS.eau[0] }], pas: [{ le: jour, v: PALIERS.pas[0] }], attente: {}, verset: true, verrou: 2, sauvegarde: 0, maj: 0,
+    eau: [{ le: jour, v: PALIERS.eau[0] }], pas: [{ le: jour, v: PALIERS.pas[0] }], attente: {}, ecriture: { etape: 1, prochain: ASSEZ }, verset: true, verrou: 2, sauvegarde: 0, maj: 0,
   },
   fiches: {},
 });
@@ -160,6 +166,18 @@ export function palierPropose(j: Journal, quoi: Habitude, jour: string): { suiva
   const suivant = PALIERS[quoi].find((v) => v > ici);
   return palierPrevu(liste, jour) || (suivant && jour < (j.reglages.attente[quoi] ?? '')) ? null : { suivant, tenus };
 }
+
+/* ---- écriture : d'une phrase à compléter aux questions ouvertes ---- */
+/** Combien de textes j'ai écrits. sauf : un jour à ne pas compter. */
+export const textesEcrits = (j: Journal, sauf?: string) => Object.entries(j.fiches).filter(([d, f]) => d !== sauf && f.reponse).length;
+/** L'étape suivante, quand il est temps d'en parler. On avance avec le nombre de textes, jamais avec les dates. */
+export function etapeProposee(j: Journal, jour: string): Etape | null {
+  const { etape, prochain } = j.reglages.ecriture;
+  return etape < 3 && textesEcrits(j, jour) >= prochain ? (etape + 1) as Etape : null;
+}
+/** Change d'étape, dans un sens ou dans l'autre. Garder la même, c'est répondre « Pas encore ». */
+export const changerEtape = (j: Journal, etape: Etape): Pick<Reglages, 'ecriture'> =>
+  ({ ecriture: { etape, prochain: textesEcrits(j) + (etape === j.reglages.ecriture.etape ? ENCORE : ASSEZ) } });
 
 /** La journée se finit par un verset si je le veux bien, et seulement si la foi fait partie de mes thèmes. */
 export const finitParUnVerset = (r: Reglages) => r.verset && r.themes.includes('foi');
