@@ -4,6 +4,7 @@ Un petit journal du soir, à remplir en deux minutes, installé sur l'écran d'a
 
 - **Privé** : tout ce qui est écrit reste dans le téléphone, chiffré (AES-GCM 256, clé protégée par un code avec PBKDF2 et, si on veut, par Face ID). Pas de compte, pas de serveur, pas de statistiques.
 - **Sans contact extérieur** : la page n'a le droit de parler qu'à sa propre adresse, qui ne fait que donner les fichiers de l'appli.
+- **Sans internet** : après une première ouverture avec du réseau, tout marche sans. L'appli ne regarde son adresse que pour savoir s'il y a une nouvelle version.
 - **Sans pression** : chaque jour se relit dans un récap dessiné et sur un calendrier. Un jour vide n'est jamais montré du doigt.
 - **Petit à petit** : l'eau et les pas montent palier par palier. Le suivant se propose quand le précédent tient, et on peut toujours redescendre.
 - **Récupérable** : la sauvegarde est un seul fichier chiffré, à ranger hors du téléphone. Il s'ouvre dans Lueur, avec le code du jour où il a été fait.
@@ -25,7 +26,13 @@ npm run build    # fabriquer l'appli dans dist/
 npm run e2e      # le parcours complet dans un navigateur (demande Playwright)
 ```
 
-Chaque envoi sur `main` lance les tests, puis met l'appli en ligne sur GitHub Pages.
+Chaque envoi sur `main` lance les tests, puis met l'appli en ligne sur GitHub Pages. La publication vérifie ensuite chaque fichier en ligne, comme le fera le téléphone.
+
+## Sans internet, et les mises à jour
+
+`npm run build` écrit aussi `dist/sw.js`, le service worker : la liste des fichiers de cette version, avec l'empreinte SHA-256 de chacun. Le téléphone les range tous d'un coup, ou aucun. La nouvelle version s'ouvre à l'ouverture suivante, ou tout de suite avec « Mettre à jour ».
+
+Ne jamais retirer `sw.js` du site : les téléphones garderaient leur dernière version pour toujours. Pour revenir en arrière, publier de nouveau l'ancien code : chaque construction porte une date plus récente, donc elle passe devant.
 
 ## Le fichier de sauvegarde
 

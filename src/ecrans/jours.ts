@@ -2,7 +2,7 @@
 import { NIVEAUX, vignette } from '../dessins.ts';
 import { dessin, differer, h, icone, jourComplet, moisEnLettres } from '../dom.ts';
 import { compte, decalerMois, joursNotes, moisDe, semaines, versDate, type Fiche } from '../journal.ts';
-import { journal } from '../session.ts';
+import { estOuverte, journal } from '../session.ts';
 
 /** L'endroit où j'étais, pour y revenir après avoir ouvert une fiche. */
 export type Place = { mois: string; haut: number };
@@ -57,5 +57,5 @@ export function ecranJours(jour: string, place: Place | undefined, ouvrir: (jour
   if (place?.haut) requestAnimationFrame(() => { page.scrollTop = place.haut; });
 
   /** Se remet à jour un instant après le dernier changement de la fiche d'à côté. */
-  return { page, rafraichir: differer(() => { if (page.isConnected) rendre(); }) };
+  return { page, rafraichir: differer(() => { if (page.isConnected && estOuverte()) rendre(); }) };
 }

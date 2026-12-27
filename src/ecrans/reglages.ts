@@ -1,6 +1,7 @@
 // Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
 import { dateHeure, h, majuscule } from '../dom.ts';
 import { oublierFace, faceDisponible } from '../face.ts';
+import { sansInternet, VERSION } from '../hors-ligne.ts';
 import { basculerZone, changerEtape, decaler, ecart, jourReel } from '../journal.ts';
 import { ETAPES, type Etape } from '../questions.ts';
 import { garderCles, journal, regler, session } from '../session.ts';
@@ -148,10 +149,16 @@ function blocOuverture(verrouiller: () => void) {
     h('button', { class: 'gros doux', type: 'button', onclick: verrouiller }, 'Refermer maintenant'));
 }
 
-declare const __MAJ__: string; // posé à la construction, voir vite.config.ts
 
 type Actions = { fini: () => void; verrouiller: () => void; sauvegarder: () => void; reprendre: () => void };
 /** premier : les petites questions du premier lancement, sans le reste des réglages. */
+/** Lueur s'ouvre-t-elle sans internet ? La réponse arrive un instant après l'écran. */
+function ligneSansInternet() {
+  const ligne = h('p', { class: 'aide centre' }, 'Pour s\'ouvrir sans internet, Lueur doit rester ouverte un instant avec du réseau.');
+  void sansInternet().then((oui) => { if (oui) ligne.textContent = 'Lueur s\'ouvre aussi sans internet.'; });
+  return ligne;
+}
+
 export function ecranReglages(premier: boolean, { fini, verrouiller, sauvegarder, reprendre }: Actions) {
   const terminer = () => { if (!r().prets) regler({ prets: true }); fini(); };
   return h('main', { class: 'page' },
@@ -163,5 +170,5 @@ export function ecranReglages(premier: boolean, { fini, verrouiller, sauvegarder
     h('section', { class: 'bande nuit fin' },
       h('p', {}, premier ? 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.' : 'Tout reste dans ce téléphone, chiffré. Rien n\'en sort, sauf la sauvegarde que je fais moi-même.'),
       h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche'),
-      !premier && [h('p', { class: 'aide centre' }, `Dernière mise à jour de Lueur : ${dateHeure(new Date(__MAJ__))}.`), h('p', { class: 'aide centre droits' }, MENTION)]));
+      !premier && [h('p', { class: 'aide centre' }, `Dernière mise à jour de Lueur : ${dateHeure(new Date(VERSION))}.`), ligneSansInternet(), h('p', { class: 'aide centre droits' }, MENTION)]));
 }

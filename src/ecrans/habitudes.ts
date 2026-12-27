@@ -2,7 +2,7 @@
 import { traces, verre } from '../dessins.ts';
 import { dateCourte, dateLongue, differer, fenetre, h, jourComplet, jourSemaine, litres, nombre } from '../dom.ts';
 import { changerPalier, decaler, dernieresSemaines, jourReel, moyenne, palier, PALIERS, palierPrevu, palierPropose, septJours, versDate, type Habitude } from '../journal.ts';
-import { journal, noter, regler } from '../session.ts';
+import { estOuverte, journal, noter, regler } from '../session.ts';
 
 const DIRE: Record<Habitude, (n: number) => string> = { eau: litres, pas: nombre };
 /** Une moyenne se lit mieux arrondie : à 5 cl près, à 10 pas près. */
@@ -139,5 +139,5 @@ export function ecranHabitudes(jour: string, change: () => void) {
   const page = h('section', { class: 'page', 'aria-label': 'Habitudes' },
     h('header', { class: 'titre' }, h('h1', {}, 'Mes habitudes'), h('p', {}, 'Un palier à la fois, sans date limite.'), h('div', { class: 'segments' }, periodes)), eau.bande, pas.bande);
   rendre();
-  return { page, rafraichir: differer(() => { if (page.isConnected) rendre(); }) };
+  return { page, rafraichir: differer(() => { if (page.isConnected && estOuverte()) rendre(); }) };
 }

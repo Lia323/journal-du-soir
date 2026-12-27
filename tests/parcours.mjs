@@ -2,13 +2,17 @@
 // À lancer après « npm run build » : npm run e2e. Demande Playwright, déjà présent dans les sessions Claude dans le cloud.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'vite';
+import { ecrireServiceWorker } from '../outils/hors-ligne.ts';
 import { chiffrer, cleDonnees, creerCles } from '../src/coffre.ts';
 import { journalNeuf } from '../src/journal.ts';
 import { QUESTIONS, retrouver } from '../src/questions.ts';
 import { faireSauvegarde, lireSauvegarde, ouvrirSauvegarde } from '../src/sauvegarde.ts';
 import { ZONES } from '../src/textes.ts';
-import { servir } from './serveur.mjs';
+import { DIST, servir } from './serveur.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const IMAGES = process.env.IMAGES; // un dossier, si on veut des captures d'écran
@@ -26,8 +30,8 @@ async function coffreAvec(journal) {
   const { cles, brute } = await creerCles(CODE, 1000);
   return plier({ cles, journal: { ...await chiffrer(await cleDonnees(brute), journal), rev: 1 } }).o;
 }
-async function deposer(p, contenu) {
-  await p.goto(url + 'manifest.webmanifest'); // la même adresse, sans l'appli
+async function deposer(p, adresse, contenu) {
+  await p.goto(adresse + 'manifest.webmanifest'); // la même adresse, sans l'appli
   await p.evaluate(async (contenu) => {
     const octets = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
     const deplier = (x) => ('ab' in x ? octets(x.ab).buffer : 'u8' in x ? octets(x.u8) : 'o' in x ? Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, deplier(v)])) : x.v);
@@ -62,15 +66,18 @@ function quiEcrit(n = 10) {
   return j;
 }
 
-/** Une page neuve, à l'heure voulue. Toute erreur ou requête vers l'extérieur fait échouer le test. */
-async function neuve({ l = 390, ht = 844, sombre = false, visage = false, avant, heure = DIMANCHE, standalone, contexte, contenu, anime = false } = {}) {
-  const c = contexte ?? await nav.newContext({ viewport: { width: l, height: ht }, colorScheme: sombre ? 'dark' : 'light', locale: 'fr-FR', timezoneId: 'Europe/Paris', hasTouch: true, reducedMotion: anime ? 'no-preference' : 'reduce', deviceScaleFactor: IMAGES ? 2 : 1 });
+/**
+ * Une page neuve, à l'heure voulue. Toute erreur ou requête vers l'extérieur fait échouer le test.
+ * sansInternet : laisser l'appli se garder dans le téléphone. Les autres essais s'en passent, pour aller plus vite.
+ */
+async function neuve({ l = 390, ht = 844, sombre = false, visage = false, avant, heure = DIMANCHE, standalone, contexte, contenu, anime = false, adresse = url, sansInternet = false } = {}) {
+  const c = contexte ?? await nav.newContext({ serviceWorkers: sansInternet ? 'allow' : 'block', viewport: { width: l, height: ht }, colorScheme: sombre ? 'dark' : 'light', locale: 'fr-FR', timezoneId: 'Europe/Paris', hasTouch: true, reducedMotion: anime ? 'no-preference' : 'reduce', deviceScaleFactor: IMAGES ? 2 : 1 });
   const p = await c.newPage();
   p.setDefaultTimeout(9000);
   p.ennuis = [];
   p.on('pageerror', (e) => p.ennuis.push('erreur : ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error') p.ennuis.push('console : ' + m.text()); });
-  p.on('request', (r) => { if (!r.url().startsWith(url)) p.ennuis.push('requête : ' + r.url()); });
+  p.on('request', (r) => { if (!r.url().startsWith(adresse)) p.ennuis.push('requête : ' + r.url()); });
   await p.clock.install({ time: heure });
   if (standalone !== undefined) await p.addInitScript((v) => Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => v }), standalone);
   if (visage) {
@@ -80,8 +87,8 @@ async function neuve({ l = 390, ht = 844, sombre = false, visage = false, avant,
     p.presente = (oui) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: oui });
   }
   if (avant) await p.addInitScript(avant);
-  if (contenu) await deposer(p, contenu);
-  await p.goto(url);
+  if (contenu) await deposer(p, adresse, contenu);
+  await p.goto(adresse);
   return p;
 }
 /** Une page ouverte sur un journal déjà rempli. */
@@ -154,6 +161,7 @@ async function etRanger(p, agir) {
 const cacher = (p, cache) => p.evaluate((v) => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'hidden' : 'visible') });
   document.dispatchEvent(new Event('visibilitychange'));
+  if (!v) delete document.visibilityState; // sinon la page croirait encore revenir au moment où elle se ferme
 }, cache);
 const contenuBrut = (p) => p.evaluate(async () => {
   const db = await new Promise((ok) => { const r = indexedDB.open('lueur'); r.onsuccess = () => ok(r.result); });
@@ -167,7 +175,7 @@ const contenuBrut = (p) => p.evaluate(async () => {
 /** Rien ne dépasse en largeur, et tout ce qui se touche fait au moins 44 px. */
 const mesurer = (p) => p.evaluate(() => {
   const L = document.documentElement.clientWidth, r = [];
-  for (const e of document.querySelectorAll('#app *, dialog *')) {
+  for (const e of document.querySelectorAll('#app *, dialog *, .bandeau *')) {
     if (e.closest('svg') || !e.getClientRects().length) continue;
     // Les sections de l'accueil sont côte à côte : chacune se mesure dans son propre cadre.
     const cadre = e.closest('.sections > .page')?.getBoundingClientRect() ?? { left: 0, right: L };
@@ -1448,6 +1456,117 @@ for (const l of [320, 375, 390, 430]) {
   };
 }
 
+/* ---- sans internet : ces essais ont leur propre site, qu'on met à jour ou qu'on coupe ---- */
+const versions = [];
+/** Construit une version plus récente. toucher(dossier) : y changer quelque chose avant que la liste des empreintes soit faite. */
+async function construire(toucher) {
+  const dossier = mkdtempSync(join(tmpdir(), 'lueur-'));
+  versions.push(dossier);
+  await build({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', build: { outDir: dossier, emptyOutDir: true } });
+  if (toucher) { toucher(dossier); ecrireServiceWorker(dossier, new Date().toISOString()); }
+  return dossier;
+}
+const fichier = (dossier, fin) => join(dossier, 'assets', readdirSync(join(dossier, 'assets')).find((f) => f.endsWith(fin)));
+/** La version ouverte, reconnue au nom de son script : dans la page, et dans un dossier. */
+const ouverte = (p) => p.evaluate(() => document.querySelector('script[type=module]').getAttribute('src'));
+const versionDe = (dossier) => readFileSync(join(dossier, 'index.html'), 'utf8').match(/src="([^"]+\.js)"/)[1];
+const rangements = (p) => p.evaluate(async () => Object.fromEntries(await Promise.all((await caches.keys()).map(async (n) => [n, (await (await caches.open(n)).keys()).map((q) => new URL(q.url).pathname).sort()]))));
+const annonce = (p) => p.getByText('Une nouvelle version de Lueur est prête.');
+const revenir = async (p, absence = 1000) => { await cacher(p, true); await p.clock.fastForward(absence); await cacher(p, false); };
+const gardee = async (p) => { await bouton(p, 'Mes réglages').click(); await p.getByText('Lueur s\'ouvre aussi sans internet.').waitFor(); await defiler(p, 9999); await photo(p, 'n0-reglages'); await bouton(p, 'Revenir à ma fiche').click(); await p.locator('.accueil').waitFor(); };
+/** Un site à part, et un journal d'exemple ouvert dessus, prêt à se passer d'internet. */
+async function surSonSite(j = exemple()) {
+  const site = await servir(0, { garder: true });
+  const p = await remplie(j, { adresse: site.url, sansInternet: true });
+  await gardee(p);
+  return { p, site };
+}
+
+Object.assign(essais, {
+  'sans internet : Lueur s\'ouvre, se remplit et se relit': async () => {
+    const site = await servir(0, { garder: true });
+    const p = await neuve({ adresse: site.url, sansInternet: true });
+    await p.evaluate(() => caches.open('une-autre-appli')); // sur la même adresse, une autre appli a ses propres rangements
+    await pret(p); await gardee(p);
+    assert.equal(await p.locator('.bandeau').isVisible(), false); // la première version n'a rien à annoncer
+    await p.fill('#humeur', 'Posée'); await attendreEnregistrement(p);
+    site.fermer(); // plus de réseau du tout
+    await p.reload(); await titre(p, 'Lueur'); await entrerCode(p); await titre(p, '24 janvier');
+    assert.equal(await p.inputValue('#humeur'), 'Posée');
+    assert.equal(await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].map((f) => f.status).join(); }), 'loaded');
+    await gardee(p);
+    await bouton(p, 'Haute').click(); await p.fill('#bien', 'Un ciel dégagé'); await ranger(p);
+    // Appli fermée puis rouverte, toujours sans réseau.
+    const q = await neuve({ contexte: p.context(), adresse: site.url }); await entrerCode(q); await titre(q, 'Ma 1re fiche est rangée');
+    await bouton(q, 'Revoir mon récap').click(); await titre(q, 'Posée'); assert.deepEqual(q.ennuis, []);
+    // Dans le téléphone : les fichiers de l'appli, tous, et rien d'autre.
+    const range = await rangements(q), noms = Object.keys(range);
+    assert.equal(noms.length, 2); assert.deepEqual(range['une-autre-appli'], []);
+    const attendus = readdirSync(DIST, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'sw.js').map((f) => '/journal-du-soir/' + join(f.parentPath, f.name).slice(DIST.length).replace(/^index\.html$/, ''));
+    assert.deepEqual(range[noms.find((n) => n.startsWith('lueur-'))], attendus.sort());
+    return p;
+  },
+  'sans internet : une nouvelle version se propose, et rien ne se perd': async () => {
+    const { p, site } = await surSonSite();
+    const [b, c] = [await construire(), await construire()];
+    assert.notEqual(versionDe(b), versionDe(c));
+    const avant = await ouverte(p); assert.equal(avant, versionDe(DIST));
+    site.publier(b); await p.fill('#humeur', 'Curieuse'); await revenir(p);
+    await annonce(p).waitFor(); assert.equal(await ouverte(p), avant);
+    for (const [width, height] of [[320, 568], [375, 667], [430, 932], [390, 844]]) { await p.setViewportSize({ width, height }); assert.deepEqual(await mesurer(p), []); await photo(p, `n1-annonce-${width}`); }
+    // Elle ne se propose que sur l'accueil.
+    await bouton(p, 'Mes réglages').click(); assert.equal(await annonce(p).isVisible(), false);
+    await bouton(p, 'Revenir à ma fiche').click(); await annonce(p).waitFor();
+    // Plus tard : elle se tait, et s'installe quand je reviens après une vraie absence.
+    await bouton(p, 'Plus tard').click(); assert.equal(await annonce(p).isVisible(), false);
+    await bouton(p, 'Mes réglages').click(); await bouton(p, 'Revenir à ma fiche').click(); await p.waitForTimeout(200); assert.equal(await annonce(p).isVisible(), false);
+    await p.fill('#sommeil', 'léger'); await revenir(p, 121_000).catch(() => {}); // la page se recharge pendant ce retour
+    await titre(p, 'Lueur'); assert.equal(await ouverte(p), versionDe(b));
+    await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await p.inputValue('#humeur'), 'Curieuse'); assert.equal(await p.inputValue('#sommeil'), 'léger');
+    await p.waitForTimeout(200); assert.equal(await p.locator('.bandeau').isVisible(), false); assert.equal(Object.keys(await rangements(p)).length, 1); // l'ancienne a laissé la place
+    // Tout de suite : même le mot que je viens de taper est là.
+    site.publier(c); await revenir(p); await annonce(p).waitFor();
+    await p.fill('#bien', 'Une bonne nouvelle'); await bouton(p, 'Mettre à jour').click();
+    await titre(p, 'Lueur'); assert.equal(await ouverte(p), versionDe(c));
+    site.fermer(); await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await p.inputValue('#bien'), 'Une bonne nouvelle');
+    return p;
+  },
+  'sans internet : une version incomplète ou mélangée n\'est jamais gardée': async () => {
+    const { p, site } = await surSonSite();
+    const b = await construire(), avant = await ouverte(p), style = fichier(b, '.css'), bon = readFileSync(style);
+    const nEstPasGardee = async () => {
+      await revenir(p); await p.waitForTimeout(1200); assert.equal(await annonce(p).isVisible(), false);
+      await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await ouverte(p), avant);
+    };
+    site.publier(b);
+    appendFileSync(style, '/* un fichier d\'une autre version */'); await nEstPasGardee();
+    rmSync(style); await nEstPasGardee();
+    const liste = join(b, 'sw.js'), listeBonne = readFileSync(liste); rmSync(liste); await nEstPasGardee(); // sans sw.js, le téléphone garde ce qu'il a
+    writeFileSync(style, bon); writeFileSync(liste, listeBonne); await revenir(p); await annonce(p).waitFor(); // tout est là : elle arrive
+    return p;
+  },
+  'sans internet : une version qui ne démarre pas laisse la place à la suivante': async () => {
+    const { p, site } = await surSonSite();
+    const casse = await construire((d) => writeFileSync(fichier(d, '.js'), 'throw new Error("panne d\'essai");')), reparee = await construire();
+    site.publier(casse); await revenir(p); await annonce(p).waitFor(); await bouton(p, 'Mettre à jour').click();
+    for (let k = 0; k < 60 && !p.ennuis.length; k++) await p.waitForTimeout(50);
+    assert.deepEqual(p.ennuis, ['erreur : panne d\'essai']); p.ennuis.length = 0;
+    // Je ferme, je rouvre : la page est encore en panne, mais le navigateur va chercher la suivante sans son aide.
+    site.publier(reparee); await p.reload();
+    for (let k = 0; k < 90 && Object.keys(await rangements(p)).length < 2; k++) await p.waitForTimeout(100);
+    await p.waitForTimeout(300); p.ennuis.length = 0;
+    await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await ouverte(p), versionDe(reparee));
+    return p;
+  },
+  'sans internet : si le téléphone fait de la place, tout se range de nouveau': async () => {
+    const { p, site } = await surSonSite();
+    await p.evaluate(async () => { for (const n of await caches.keys()) await caches.delete(n); });
+    await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); await gardee(p);
+    site.fermer(); await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    return p;
+  },
+});
+
 const filtre = process.argv[2];
 const resultats = await Promise.all(Object.entries(essais).filter(([n]) => !filtre || n.includes(filtre)).map(async ([nom, f]) => {
   try {
@@ -1460,3 +1579,5 @@ const resultats = await Promise.all(Object.entries(essais).filter(([n]) => !filt
 console.log(resultats.join('\n'));
 await nav.close();
 fermer();
+for (const d of versions) rmSync(d, { recursive: true });
+process.exit(); // un site d'essai resté ouvert ne doit pas faire attendre

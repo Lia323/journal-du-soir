@@ -37,6 +37,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
   - Rappel doux sous « Ma fiche est rangée » : dès la troisième fiche s'il n'y a pas encore de sauvegarde, puis au bout de 30 jours, seulement si une fiche a changé entre-temps.
   - Reprendre une sauvegarde n'enlève jamais rien : sur un téléphone vide elle s'installe, sinon elle ajoute les jours qui manquent. Pour un jour écrit des deux côtés, la version la plus récente gagne, et on peut demander l'autre. L'écran dit ce qui va changer avant de le faire.
   - Pas de bouton « Tout effacer » (décidé) : enlever l'appli fait la même chose, sans risque de le toucher par erreur.
+- Sans internet : Lueur s'ouvre et marche entièrement sans réseau, après une première ouverture avec. Seul le code est gardé pour ça, jamais les fiches. Une ligne en bas des réglages dit quand c'est prêt.
+- Nouvelle version : elle se range en entier pendant qu'on se sert de l'ancienne, puis un message la propose sur l'accueil (« Mettre à jour » ou « Plus tard »). Sans réponse, elle s'ouvre à l'ouverture suivante, ou au retour après le verrouillage. Jamais pendant la fin de journée, et sans perdre un mot en cours.
 - La ligne de points qui montre les pas reste sur la fiche et sur le récap (confirmé après essai).
 - Style : pêche et bleu doux, une version de nuit, un paysage dessiné (le soleil dit l'énergie, le sentier les pas, le lac l'eau). Textes à la première personne. Maquette de référence : la page privée « Maquette journal de bord » sur Claude.
 
@@ -46,7 +48,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
 4. Sauvegarde. **En ligne, essayée sur l'iPhone : le fichier s'enregistre et se rouvre.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
 5. Écriture guidée. **En ligne, à essayer sur l'iPhone.**
-6. Hors connexion, installation.
+6. Sans internet, et les nouvelles versions qui s'annoncent. **En ligne, à essayer sur l'iPhone en mode avion.**
 
 ## Technique
 - Vite + TypeScript, sans bibliothèque d'interface. Police Nunito incluse dans l'appli.
@@ -59,16 +61,22 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - `src/versets.ts` : 56 références (68 versets), rangées par niveau d'énergie. La fiche ne garde que la référence (« Psaume 4.9 ») : ne jamais en changer ni en enlever une, sinon le verset disparaît des anciens récaps. Le verset du soir est le moins vu, en commençant par ceux qui vont avec l'énergie du jour.
 - Texte des versets : **Segond 21**, recopié mot pour mot du site de l'éditeur (universdelabible.net, « Lire et écouter la Bible »), jamais de mémoire. Seules la majuscule du début et la ponctuation finale changent quand le verset est coupé ; « Eternel » s'écrit sans accent, comme dans cette traduction. Conditions de l'éditeur, lues dans ses mentions légales le 27/12/2026 : pas d'autorisation à demander jusqu'à 500 versets, si ce n'est ni un livre entier, ni plus de 50 % du texte de l'appli, avec la mention exacte (bas des réglages et README). Les versets en font environ un cinquième.
 - `src/ecrans/` : entrée, réglages, accueil (les sections côte à côte), fiche (à remplir), écriture (le dernier coin de la fiche), récap, jours (le calendrier), habitudes, soir (la fin de journée), sauvegarde. `src/dessins.ts` : les paysages, de jour et de nuit. `src/voile.ts` : ce qui cache l'écran quand on quitte l'appli.
+- `src/sw.js` : le service worker, qui garde le code dans le téléphone et le donne à chaque ouverture, même avec du réseau. `outils/hors-ligne.ts` le complète à la construction (version et empreintes), `src/hors-ligne.ts` est le côté page. À savoir :
+  - Tout ou rien : un fichier absent, ou d'une autre version, et la nouvelle version n'est pas gardée. GitHub peut mélanger les deux pendant quelques minutes après une mise en ligne.
+  - Une version qui planterait au démarrage n'enferme personne : le navigateur cherche la suivante sans l'aide de la page. Il faut alors ouvrir Lueur deux fois.
+  - Ne jamais retirer `sw.js` du site : les téléphones garderaient leur version pour toujours. Pour revenir en arrière, republier l'ancien code.
+  - Les rangements s'appellent `lueur-` suivi de la date de construction. Une autre appli à la même adresse (`lia323.github.io`) partage ce rangement : ne jamais toucher aux noms qui ne commencent pas par `lueur-`.
+  - Safari se bloque si on cherche une mise à jour pendant que la page se ferme (vu dans WebKit) : ne chercher qu'au retour dans l'appli.
 - CSP stricte, sans style en ligne : pas de `style="…"` dans le HTML, des classes ou `element.style`. `vite dev` ne la respecte pas, donc on vérifie toujours sur la version construite.
 - Le chiffrement et la base changent rarement : tout changement de format doit relire les anciens journaux (`migrer`). `tests/journal-etape-1.json` est un journal créé par la toute première version en ligne (réponses inventées) : il doit s'ouvrir dans toutes les suivantes. L'appli sert pour de vrai : ce format ne doit jamais casser.
 - `npm run e2e` : le parcours complet dans Chromium, avec un faux Face ID. Il vérifie aussi qu'aucune requête ne sort, que rien n'est lisible dans le téléphone et que rien ne dépasse de 320 à 430 px.
 
 ## Mise en ligne
-- Chaque envoi sur `main` lance `.github/workflows/publier.yml` : tests, construction, mise en ligne, puis vérification que la page répond.
+- Chaque envoi sur `main` lance `.github/workflows/publier.yml` : tests, construction, mise en ligne, puis vérification de chaque fichier en ligne, comme le fera le téléphone.
 - GitHub Pages activé à la main le 27/12/2026 (Settings → Pages → Source : « GitHub Actions » ; Claude n'y a pas accès depuis le cloud).
 - Adresse, à ne plus changer : https://lia323.github.io/journal-du-soir/
 
-- Tout en bas des réglages : la date et l'heure de la version installée. Une nouvelle version arrive quand on ferme complètement l'appli puis qu'on la rouvre (GitHub garde l'ancienne page jusqu'à 10 minutes).
+- Tout en bas des réglages : la date et l'heure de la version installée. Une nouvelle version s'annonce quelques secondes après l'ouverture. Si rien ne vient, réessayer dix minutes plus tard (GitHub peut donner les anciens fichiers pendant ce temps).
 
 ## Vue des applis ouvertes
 - Premier essai sur l'iPhone, le 27/12/2026 : la fiche se lisait dans la vignette de l'appli. L'iPhone fige l'image avant de prévenir la page, donc un voile posé à ce moment-là arrive trop tard. Une page web n'a aucun moyen garanti de l'empêcher. Le verrou « Exiger Face ID » de l'iPhone ne s'applique pas aux applis installées depuis Safari (selon l'aide de Progressier, pas confirmé par Apple).
@@ -80,4 +88,4 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 ## Ce qui n'a pas pu être testé
 - Sur un vrai iPhone : la couleur de la barre du haut quand la nuit tombe. (Essayée sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
-- Avant l'étape 6, il faut internet pour ouvrir l'appli.
+- Sur un vrai iPhone : l'ouverture en mode avion, avec Face ID et avec le code, puis l'annonce d'une nouvelle version. (Essayées sur ordinateur dans Chromium et dans WebKit, en coupant le site.)

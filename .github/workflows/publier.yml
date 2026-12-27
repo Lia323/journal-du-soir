@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       pages: ${{ steps.pages.outputs.actif }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,6 +27,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - id: version
+        run: sed -nE "s/^const VERSION = '(.+)';$/version=\1/p" dist/sw.js | tee -a "$GITHUB_OUTPUT"
       # Tant que GitHub Pages n'est pas activé, on s'arrête ici sans erreur.
       - id: pages
         env:
@@ -46,15 +49,20 @@ jobs:
     steps:
       - id: deploiement
         uses: actions/deploy-pages@v5
-      - name: La page répond-elle vraiment ?
+      # Comme le fera le téléphone : la nouvelle version est là, et chaque fichier a la bonne empreinte. Sinon il garderait l'ancienne.
+      - name: La nouvelle version est-elle vraiment en ligne, entière ?
         env:
           ADRESSE: ${{ steps.deploiement.outputs.page_url }}
+          VERSION: ${{ needs.construire.outputs.version }}
         run: |
-          for essai in $(seq 12); do
-            if page=$(curl -fsS "$ADRESSE") && grep -q '<title>Lueur</title>' <<< "$page"; then
-              script=$(grep -o 'assets/[^"]*\.js' <<< "$page" | head -1)
-              curl -fsS -o /dev/null "$ADRESSE$script" && echo "En ligne : $ADRESSE" && exit 0
+          for essai in $(seq 24); do
+            if [ -n "$VERSION" ] && liste=$(curl -fsS "${ADRESSE}sw.js") && grep -qF "$VERSION" <<< "$liste"; then
+              bons=0; autres=0
+              while read -r nom empreinte; do
+                if [ "$(curl -fsS "$ADRESSE$nom" | openssl dgst -sha256 -binary | base64)" = "$empreinte" ]; then bons=$((bons + 1)); else autres=$((autres + 1)); fi
+              done < <(sed -nE 's|^  "([^"]+)": "sha256-([^"]+)",?$|\1 \2|p' <<< "$liste")
+              if [ "$autres" = 0 ] && [ "$bons" -ge 5 ]; then echo "En ligne : $ADRESSE, version $VERSION, $bons fichiers vérifiés"; exit 0; fi
             fi
             sleep 5
           done
-          echo "::error::La page ne répond pas à $ADRESSE"; exit 1
+          echo "::error::La version $VERSION n'est pas en ligne, ou pas entière, à $ADRESSE"; exit 1

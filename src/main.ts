@@ -11,17 +11,22 @@ import { ecranReprendre, ecranSauvegarder } from './ecrans/sauvegarde.ts';
 import { ecranSoir } from './ecrans/soir.ts';
 import { faceDisponible, faceEnCours } from './face.ts';
 import { fenetreOuverte } from './fichiers.ts';
+import { chercherNouvelle, nouvellePrete, preparerSansInternet } from './hors-ligne.ts';
 import { finitParUnVerset, jourCourant, joursNotes, jourReel } from './journal.ts';
 import { enregistrer, estOuverte, journal, ouvrirSession, surErreur, verrouiller } from './session.ts';
 import { cacher, decouvrir, preparerVoile } from './voile.ts';
 
 const app = document.getElementById('app')!;
+/** Les messages, en bas de l'écran. sujet : ce dont parle celui qui est affiché, quand il doit pouvoir s'effacer tout seul. */
+const bandeau = h('div', { class: 'bandeau', role: 'alert', hidden: true });
+document.body.append(bandeau);
 /** Le jour en cours et la date du téléphone : quand l'un des deux change, l'accueil n'est plus à jour. */
 const moment = () => `${jourCourant()} ${jourReel()}`;
 let affiche = '';
 
 const montrer = (e: HTMLElement) => {
   for (const d of document.querySelectorAll('dialog')) d.remove(); // une fenêtre ouverte ne doit pas rester sur l'écran suivant
+  if (bandeau.dataset.sujet === 'version') bandeau.hidden = true; // la nouvelle version ne se propose que sur l'accueil
   teinter(false);
   app.replaceChildren(e);
   window.scrollTo(0, 0);
@@ -36,6 +41,7 @@ function accueil(place?: Place) {
     verset: soir,
     sauvegarder: () => montrer(ecranSauvegarder(() => accueil())),
   }));
+  proposerNouvelle();
 }
 /** vers : revenir à l'endroit d'où je suis partie. */
 function reglages(premier = false, vers?: string) {
@@ -70,7 +76,19 @@ async function entrer(demander = true) {
 }
 
 async function refermer(demander = true) {
-  if (await verrouiller()) await entrer(demander);
+  if (!(await verrouiller())) return;
+  if (demander && nouvellePrete()) await recharger(); // personne n'est en train d'écrire : c'est le bon moment
+  await entrer(demander);
+}
+
+/* ---- nouvelle version : elle s'ouvre d'elle-même la fois d'après, ou tout de suite si je veux ---- */
+/** Rouvre Lueur sur la nouvelle version. D'ici là l'écran est vide, et la promesse ne finit pas : rien d'autre ne doit s'afficher. */
+const recharger = () => { montrer(h('main', { class: 'page entree' })); location.reload(); return new Promise<never>(() => {}); };
+let plusTard = false;
+function proposerNouvelle() {
+  if (plusTard || !nouvellePrete() || !bandeau.hidden || !document.querySelector('.accueil')) return;
+  avertir('Une nouvelle version de Lueur est prête.', ['Mettre à jour', async () => { if (await verrouiller()) await recharger(); }], ['Plus tard', () => { plusTard = true; }]);
+  bandeau.dataset.sujet = 'version';
 }
 
 /* ---- arrière-plan : on cache tout de suite, on verrouille au retour si c'était long ---- */
@@ -88,32 +106,37 @@ document.addEventListener('visibilitychange', async () => {
     if (absence < 0 || absence >= journal().reglages.verrou * 60_000) await refermer();
     else if (affiche !== moment() && document.querySelector('.accueil')) accueil();
   }
+  chercherNouvelle();
   decouvrir();
 });
 addEventListener('pagehide', () => { void enregistrer(); });
 
 /* ---- messages ---- */
-const bandeau = h('div', { class: 'bandeau', role: 'alert', hidden: true });
-document.body.append(bandeau);
-function avertir(texte: string, action?: [string, () => void]) {
-  bandeau.replaceChildren(h('p', {}, texte), h('button', { class: 'petit', type: 'button', onclick: () => { bandeau.hidden = true; action?.[1](); } }, action?.[0] ?? 'D\'accord'));
+type Action = [nom: string, faire?: () => void];
+function avertir(texte: string, action: Action = ['D\'accord'], autre?: Action) {
+  const choix = ([nom, faire]: Action, classe: string) => h('button', { class: classe, type: 'button', onclick: () => { bandeau.hidden = true; faire?.(); } }, nom);
+  bandeau.replaceChildren(h('p', {}, texte), choix(action, 'petit'), autre ? choix(autre, 'lien') : '');
+  delete bandeau.dataset.sujet;
   bandeau.hidden = false;
 }
 surErreur((e) => {
-  if (!e) { if (bandeau.dataset.erreur) { bandeau.hidden = true; delete bandeau.dataset.erreur; } return; }
+  if (!e) { if (bandeau.dataset.sujet === 'erreur') bandeau.hidden = true; return; }
   console.error(e);
-  bandeau.dataset.erreur = 'oui';
   avertir(e instanceof DOMException && e.name === 'QuotaExceededError'
     ? 'Mon téléphone n\'a plus assez de place pour enregistrer. Je garde Lueur ouverte et je libère un peu d\'espace.'
     : 'Je n\'arrive pas à enregistrer. Je garde Lueur ouverte et je réessaie.', ['Réessayer', () => void enregistrer()]);
+  bandeau.dataset.sujet = 'erreur';
 });
 
 /* ---- départ ---- */
 const surIPhone = 'standalone' in navigator;
 const installee = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
-const partir = () => entrer().catch((e) => {
-  console.error(e);
-  montrer(h('main', { class: 'page entree' }, h('div', { class: 'bloc' }, h('h1', {}, 'Lueur'), h('p', {}, 'Je n\'arrive pas à lire le rangement de ce téléphone. Je ferme l\'appli complètement, puis je la rouvre.'), h('button', { class: 'gros', type: 'button', onclick: () => location.reload() }, 'Réessayer'))));
-});
-if (surIPhone && !installee) montrer(ecranInstaller(() => void partir()));
-else void partir();
+function partir() {
+  entrer().catch((e) => {
+    console.error(e);
+    montrer(h('main', { class: 'page entree' }, h('div', { class: 'bloc' }, h('h1', {}, 'Lueur'), h('p', {}, 'Je n\'arrive pas à lire le rangement de ce téléphone. Je ferme l\'appli complètement, puis je la rouvre.'), h('button', { class: 'gros', type: 'button', onclick: () => location.reload() }, 'Réessayer'))));
+  });
+  void preparerSansInternet(proposerNouvelle);
+}
+if (surIPhone && !installee) montrer(ecranInstaller(partir));
+else partir();
