@@ -10,7 +10,7 @@ Un petit journal du soir, à remplir en deux minutes, installé sur l'écran d'a
 
 Installation sur iPhone : ouvrir l'adresse dans Safari, puis Partager, puis « Sur l'écran d'accueil ».
 
-Les versets proposés en fin de journée (en option) viennent de la Bible Louis Segond 1910, dans le domaine public.
+Versets proposés en fin de journée (en option) : Texte biblique de la Bible version Segond 21 Copyright © 2007 Société Biblique de Genève. Reproduit avec aimable autorisation. Tous droits réservés. Ces textes ne sont pas libres de droits : voir [les conditions de l'éditeur](https://universdelabible.net/mentions-legales/).
 
 ## Pour travailler dessus
 

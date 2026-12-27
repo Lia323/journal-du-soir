@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as j from '../src/journal.ts';
 import { QUESTIONS, ZONES, motsDeZone, questionsDuSoir, type Theme } from '../src/textes.ts';
-import { VERSETS, verset, versetDuSoir } from '../src/versets.ts';
+import { MENTION, VERSETS, verset, versetDuSoir } from '../src/versets.ts';
 
 const vide = () => j.journalNeuf('2027-01-01');
 
@@ -168,6 +169,15 @@ test('les versets : chacun sa référence, et une ponctuation à la française',
     assert.doesNotMatch(v.texte, / {2}|\n\n|^\s|\s$|[^ ][;:!?]| [,.]|[’«»]/, v.ref);
     assert.match(v.texte, /^\p{Lu}[^]*[.!?]$/u, v.ref);
   }
+});
+
+test('les versets restent dans ce que l\'éditeur permet, avec sa mention', () => {
+  const versets = VERSETS.reduce((n, v) => { const [, a, b] = v.ref.match(/\.(\d+)(?:-(\d+))?$/)!; return n + (b ? Number(b) - Number(a) + 1 : 1); }, 0);
+  assert.ok(versets <= 500, `${versets} versets`);
+  // La moitié du texte de l'appli au plus : sans eux, elle compte environ 1 550 mots.
+  const mots = VERSETS.reduce((n, v) => n + v.texte.split(/[^\p{L}]+/u).filter(Boolean).length, 0);
+  assert.ok(mots < 1400, `${mots} mots`);
+  assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(MENTION));
 });
 
 test('le verset du soir suit l\'énergie, reste le même, et ne revient qu\'après tous les autres', () => {

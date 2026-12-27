@@ -15,6 +15,6 @@ export async function servir(port = 0) {
     catch { r.writeHead(404).end(); }
   });
   await new Promise((ok) => s.listen(port, 'localhost', ok));
-  return { url: `http://localhost:${s.address().port}/journal-du-soir/`, fermer: () => s.close() };
+  return { url: `http://localhost:${s.address().port}/journal-du-soir/`, fermer: () => { s.close(); s.closeAllConnections(); } };
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) console.log((await servir(4173)).url);

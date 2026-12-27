@@ -293,6 +293,7 @@ const essais = {
     await bouton(p, 'Mes réglages').click();
     await titre(p, 'Mes réglages');
     await p.getByText(/^Dernière mise à jour de Lueur\s: \d.+ à \d+\sh\s\d\d\.$/).waitFor();
+    await p.getByText('Texte biblique de la Bible version Segond 21 Copyright © 2007 Société Biblique de Genève. Reproduit avec aimable autorisation. Tous droits réservés.').waitFor(); // demandé par l'éditeur
     await bouton(p, 'Changer mon code').click();
     await p.fill('#code-actuel', 'faux code du tout'); await p.fill('#code-1', 'mon nouveau code'); await p.fill('#code-2', 'mon nouveau code');
     await bouton(p, 'Garder ce nouveau code').click();

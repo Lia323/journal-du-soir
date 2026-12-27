@@ -5,7 +5,7 @@ import { oublierFace, faceDisponible } from '../face.ts';
 import { basculerZone, decaler, ecart, jourReel } from '../journal.ts';
 import { garderCles, journal, regler, session } from '../session.ts';
 import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
-import { TRADUCTION } from '../versets.ts';
+import { MENTION, TRADUCTION } from '../versets.ts';
 import { boutonFace, nouveauCode } from './entree.ts';
 
 const r = () => journal().reglages;
@@ -179,5 +179,5 @@ export function ecranReglages(premier: boolean, fini: () => void, verrouiller: (
     h('section', { class: 'bande nuit fin' },
       h('p', {}, 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.'),
       h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche'),
-      !premier && h('p', { class: 'aide centre' }, miseAJour())));
+      !premier && [h('p', { class: 'aide centre' }, miseAJour()), h('p', { class: 'aide centre droits' }, MENTION)]));
 }
