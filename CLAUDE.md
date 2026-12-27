@@ -55,7 +55,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Tout en bas des réglages : la date et l'heure de la version installée. Une nouvelle version arrive quand on ferme complètement l'appli puis qu'on la rouvre (GitHub garde l'ancienne page jusqu'à 10 minutes).
 
 ## Vue des applis ouvertes
-- Essai sur l'iPhone le 27/12/2026 : la fiche se lit dans la vignette de l'appli. L'iPhone fige l'image avant de prévenir la page, donc un voile posé à ce moment-là arrive trop tard. Une page web n'a aucun moyen garanti de l'empêcher.
+- Essai sur l'iPhone le 27/12/2026 : la fiche se lit dans la vignette de l'appli. L'iPhone fige l'image avant de prévenir la page, donc un voile posé à ce moment-là arrive trop tard. Une page web n'a aucun moyen garanti de l'empêcher. Le verrou « Exiger Face ID » de l'iPhone ne s'applique pas aux applis installées depuis Safari (selon l'aide de Progressier, pas confirmé par Apple).
 - Ce qu'on fait : l'écran de fin (« Ma fiche est rangée ») ne montre aucun mot ni chiffre de la fiche, et le voile se lève dès que le doigt part du bas de l'écran. À vérifier sur l'iPhone.
 - Si ça ne suffit pas : proposer de flouter les mots après quelques secondes sans toucher l'écran.
 
