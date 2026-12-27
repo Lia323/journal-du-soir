@@ -48,8 +48,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 ## Mise en ligne
 - Chaque envoi sur `main` lance `.github/workflows/publier.yml` : tests, construction, mise en ligne, puis vérification que la page répond.
-- À faire à la main, une seule fois : Settings → Pages → Source : « GitHub Actions » (Claude n'y a pas accès depuis le cloud). Tant que ce n'est pas fait, le workflow s'arrête sans erreur après la construction.
-- Adresse prévue, à ne plus changer ensuite : https://lia323.github.io/journal-du-soir/
+- GitHub Pages activé à la main le 27/12/2026 (Settings → Pages → Source : « GitHub Actions » ; Claude n'y a pas accès depuis le cloud).
+- Adresse, à ne plus changer : https://lia323.github.io/journal-du-soir/
 
 ## Ce qui n'a pas pu être testé
 - Un vrai iPhone : Face ID dans l'appli installée, contenu caché dans le sélecteur d'apps, clavier, calendrier des dates.
