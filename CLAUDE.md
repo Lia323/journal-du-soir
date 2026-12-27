@@ -46,6 +46,11 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Le chiffrement et la base changent rarement : tout changement de format doit relire les anciens journaux (`migrer`).
 - `npm run e2e` : le parcours complet dans Chromium, avec un faux Face ID. Il vérifie aussi qu'aucune requête ne sort, que rien n'est lisible dans le téléphone et que rien ne dépasse de 320 à 430 px.
 
+## Mise en ligne
+- Chaque envoi sur `main` lance `.github/workflows/publier.yml` : tests, construction, mise en ligne, puis vérification que la page répond.
+- À faire à la main, une seule fois : Settings → Pages → Source : « GitHub Actions » (Claude n'y a pas accès depuis le cloud). Tant que ce n'est pas fait, le workflow s'arrête sans erreur après la construction.
+- Adresse prévue, à ne plus changer ensuite : https://lia323.github.io/journal-du-soir/
+
 ## Ce qui n'a pas pu être testé
 - Un vrai iPhone : Face ID dans l'appli installée, contenu caché dans le sélecteur d'apps, clavier, calendrier des dates.
 - Avant l'étape 5, il faut internet pour ouvrir l'appli, et il n'y a pas encore de sauvegarde.

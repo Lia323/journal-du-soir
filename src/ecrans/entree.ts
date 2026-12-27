@@ -19,7 +19,7 @@ export function ecranInstaller(ouvrirIci: () => void) {
       h('p', {}, 'Mon petit journal du soir. Avant de commencer, je l\'installe sur mon écran d\'accueil.'),
       h('ol', { class: 'etapes' },
         etape(icone.partager, h('b', {}, 'Je touche Partager. '), 'Si je ne le vois pas, il est derrière les trois points.'),
-        etape(icone.ajouter, h('b', {}, 'Je choisis « Sur l\'écran d\'accueil », '), 'puis « Ajouter ». Si une option « app web » apparaît, je la laisse activée.'),
+        etape(icone.ajouter, h('b', {}, 'Je choisis « Sur l\'écran d\'accueil », '), 'plus bas dans la liste, puis « Ajouter ». Si une option « app web » apparaît, je la laisse activée.'),
         etape(icone.lune, h('b', {}, 'J\'ouvre Lueur depuis sa nouvelle icône.'))),
       h('p', { class: 'note' }, 'Je commence bien par là : ce qui est écrit ici, dans Safari, ne suit pas dans l\'appli.'),
       h('button', { class: 'lien', type: 'button', onclick: ouvrirIci }, 'Continuer quand même dans Safari')));
