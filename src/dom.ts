@@ -1,0 +1,49 @@
+// De petites aides pour fabriquer les écrans. Les textes saisis passent toujours par ici comme du texte, jamais comme du code.
+type Enfant = Node | string | number | false | null | undefined | Enfant[];
+
+/** Espaces insécables avant : ; ! ? et dans les guillemets. */
+export const typo = (t: string) => t.replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+
+function ajouter(e: Element, enfants: Enfant[]) {
+  for (const x of enfants) {
+    if (Array.isArray(x)) ajouter(e, x);
+    else if (x instanceof Node) e.append(x);
+    else if (x !== false && x !== null && x !== undefined) e.append(typo(String(x)));
+  }
+}
+
+export function h<N extends keyof HTMLElementTagNameMap>(nom: N, attributs: Record<string, unknown> = {}, ...enfants: Enfant[]): HTMLElementTagNameMap[N] {
+  const e = document.createElement(nom);
+  for (const [cle, v] of Object.entries(attributs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (cle.startsWith('on')) e.addEventListener(cle.slice(2), v as EventListener);
+    else e.setAttribute(cle, v === true ? '' : typo(String(v)));
+  }
+  ajouter(e, enfants);
+  return e;
+}
+
+/** Seulement pour nos dessins fixes, jamais pour un texte saisi. */
+export function dessin(svg: string): SVGSVGElement {
+  const t = document.createElement('template');
+  t.innerHTML = svg;
+  return t.content.firstElementChild as SVGSVGElement;
+}
+
+export const nombre = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
+export const litres = (cl: number) => (cl < 100 ? `${cl}\u00a0cl` : `${String(cl / 100).replace('.', ',')}\u00a0L`);
+export const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const enLettres = (o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('fr-FR', o); return (d: Date) => f.format(d); };
+export const jourSemaine = enLettres({ weekday: 'long' });
+const jourMois = enLettres({ day: 'numeric', month: 'long' });
+/** « 1er janvier », « 24 janvier ». */
+export const dateLongue = (d: Date) => jourMois(d).replace(/^1 /, '1er ');
+
+export const icone = {
+  lune: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.500 10.500Z" fill="currentColor"/></svg>',
+  reglages: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg>',
+  fermer: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>',
+  partager: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.500 12 3l4 3.500M8 10H6v11h12V10h-2"/></svg>',
+  ajouter: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="4.500"/><path d="M12 8v8M8 12h8"/></svg>',
+  visage: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2M8.500 9v1.200M15.500 9v1.200M12 9v4h-1M8.800 15.800c1.900 1.600 4.500 1.600 6.400 0"/></svg>',
+};

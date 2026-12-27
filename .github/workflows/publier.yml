@@ -1,0 +1,48 @@
+# À chaque envoi sur main : les tests, la construction, puis la mise en ligne sur GitHub Pages.
+# Seul le code de l'appli est en ligne. Les fiches restent dans le téléphone.
+name: Mettre en ligne
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.pages.outputs.actif }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Tant que GitHub Pages n'est pas activé, on s'arrête ici sans erreur.
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --silent 2>/dev/null; then echo "actif=oui" >> "$GITHUB_OUTPUT"; else echo "::notice::GitHub Pages n'est pas encore activé"; fi
+      - if: steps.pages.outputs.actif == 'oui'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+  publier:
+    needs: construire
+    if: needs.construire.outputs.pages == 'oui'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v5

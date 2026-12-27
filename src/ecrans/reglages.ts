@@ -1,0 +1,175 @@
+// Les réglages : les mêmes blocs servent aux petites questions du premier lancement et à l'écran « Mes réglages ».
+import { changerCode, ouvrirAvecCode } from '../coffre.ts';
+import { h, majuscule } from '../dom.ts';
+import { oublierFace, faceDisponible } from '../face.ts';
+import { decaler, ecart, jourCourant, type Reglages } from '../journal.ts';
+import { garderCles, journal, modifie, session } from '../session.ts';
+import { THEMES, ZONES, type Theme, type Zone } from '../textes.ts';
+import { boutonFace, nouveauCode } from './entree.ts';
+
+const r = () => journal().reglages;
+function regler(p: Partial<Reglages>) {
+  Object.assign(r(), p, { maj: Date.now() });
+  modifie();
+}
+
+/** Un groupe de boutons à cocher. */
+function pastilles<T>(choix: { valeur: T; nom: string }[], coche: (v: T) => boolean, touche: (v: T) => void, options: { classe?: string; rang?: (v: T) => number } = {}) {
+  const boutons = choix.map(({ valeur, nom }) => ({ valeur, nom, b: h('button', { type: 'button', onclick: () => { touche(valeur); peindre(); } }) }));
+  const peindre = () => {
+    for (const { valeur, nom, b } of boutons) {
+      const oui = coche(valeur);
+      b.setAttribute('aria-pressed', String(oui));
+      b.textContent = oui && options.rang ? `${options.rang(valeur)}. ${nom}` : nom;
+    }
+  };
+  peindre();
+  return h('div', { class: options.classe ?? 'mots' }, boutons.map((x) => x.b));
+}
+
+const basculer = <T>(liste: T[], v: T) => (liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v]);
+
+function blocZones() {
+  const place = h('div', {});
+  const peindre = () => {
+    const suivies = r().zones;
+    const toutes = [...ZONES, ...suivies.filter((z) => !ZONES.some((x) => x.id === z.id))];
+    place.replaceChildren(pastilles<Zone>(toutes.map((z) => ({ valeur: z, nom: z.nom })),
+      (z) => r().zones.some((x) => x.id === z.id),
+      (z) => regler({ zones: r().zones.some((x) => x.id === z.id) ? r().zones.filter((x) => x.id !== z.id) : [...r().zones, z] })));
+  };
+  const autre = h('input', { id: 'autre-zone', maxlength: 24, autocomplete: 'off', placeholder: 'Une autre zone', 'aria-label': 'Une autre zone', enterkeyhint: 'done' });
+  const ajouter = (e: Event) => {
+    e.preventDefault();
+    const nom = majuscule(autre.value.trim());
+    if (!nom) return;
+    const connue = [...ZONES, ...r().zones].find((z) => z.nom.toLowerCase() === nom.toLowerCase());
+    const z: Zone = connue ?? { id: `z${Date.now().toString(36)}`, nom, accord: 'ms' };
+    if (!r().zones.some((x) => x.id === z.id)) regler({ zones: [...r().zones, z] });
+    autre.value = '';
+    peindre();
+  };
+  peindre();
+  return h('section', { class: 'bande creme' },
+    h('h2', {}, 'Mon corps'),
+    h('p', { class: 'aide' }, 'Les zones que je surveille : un mot pour chacune, les jours de séance et le lendemain. Je peux n\'en choisir aucune.'),
+    place, h('form', { class: 'ligne', onsubmit: ajouter }, autre, h('button', { class: 'petit', type: 'submit' }, 'Ajouter')));
+}
+
+const SEMAINE: [number, string, string][] = [[1, 'L', 'lundi'], [2, 'M', 'mardi'], [3, 'M', 'mercredi'], [4, 'J', 'jeudi'], [5, 'V', 'vendredi'], [6, 'S', 'samedi'], [0, 'D', 'dimanche']];
+function blocSeances() {
+  const jours = pastilles(SEMAINE.map(([valeur, nom]) => ({ valeur, nom })), (v) => r().seances.includes(v), (v) => regler({ seances: basculer(r().seances, v) }), { classe: 'semaine' });
+  [...jours.children].forEach((b, i) => b.setAttribute('aria-label', SEMAINE[i][2]));
+  return h('section', { class: 'bande bleu' },
+    h('h2', {}, 'Mes jours de séance'),
+    h('p', { class: 'aide' }, 'Ils seront cochés d\'avance dans ma fiche, et le lendemain aussi.'), jours);
+}
+
+/** Note un premier jour. À moins de 10 jours d'un autre, c'est une correction : il le remplace. */
+export const noterDebut = (jour: string) =>
+  regler({ debuts: [...r().debuts.filter((d) => Math.abs(ecart(d, jour)) >= 10), jour].sort() });
+export const enleverDebut = (jour: string) => regler({ debuts: r().debuts.filter((d) => d !== jour) });
+
+/**
+ * Un champ de date. Sur iPhone, il peut annoncer « aujourd'hui » dès l'ouverture, puis chaque jour touché :
+ * choisi doit donc pouvoir être appelé plusieurs fois. Il reçoit null si la date est effacée ou à venir.
+ */
+export function choixDate(id: string, etiquette: string, valeur: string | undefined, choisi: (jour: string | null) => void) {
+  const max = jourCourant();
+  const dit = h('p', { class: 'aide', role: 'status' });
+  const champ = h('input', { id, type: 'date', min: decaler(max, -90), max, onchange: () => {
+    const aVenir = champ.value > max;
+    dit.textContent = aVenir ? 'Ce jour n\'est pas encore arrivé.' : '';
+    choisi(aVenir ? null : champ.value || null);
+  } });
+  if (valeur) champ.value = valeur;
+  return h('div', {}, h('label', { class: 'champ' }, etiquette, champ), dit);
+}
+
+function blocCycle() {
+  const place = h('div', {});
+  const avant = r().debuts; // on repart toujours d'ici : changer d'avis dans le calendrier ne laisse pas de date en trop
+  const derniers = (jour: string | null) => regler({ debuts: jour ? [...avant.filter((d) => ecart(d, jour) >= 10), jour] : avant });
+  const peindre = () => place.replaceChildren(...(r().cycle
+    ? [choixDate('cycle-debut', 'Premier jour de mes dernières règles', r().debuts.at(-1), derniers)] : []));
+  peindre();
+  return h('section', { class: 'bande lac-doux' },
+    h('h2', {}, 'Mon cycle'),
+    h('p', { class: 'aide' }, 'Je note le premier jour, une fois par mois. L\'appli compte le reste et l\'affiche sur chaque fiche.'),
+    pastilles([{ valeur: true, nom: 'Je le suis' }, { valeur: false, nom: 'Non merci' }], (v) => r().cycle === v, (v) => { regler({ cycle: v }); peindre(); }), place);
+}
+
+function blocThemes() {
+  return h('section', { class: 'bande bleu' },
+    h('h2', {}, 'Mes thèmes d\'écriture'),
+    h('p', { class: 'aide' }, 'Je les touche dans l\'ordre : le premier reviendra le plus souvent.'),
+    pastilles((Object.keys(THEMES) as Theme[]).map((t) => ({ valeur: t, nom: THEMES[t] })),
+      (t) => r().themes.includes(t), (t) => regler({ themes: basculer(r().themes, t) }), { rang: (t) => r().themes.indexOf(t) + 1 }));
+}
+
+function blocOuverture(verrouiller: () => void) {
+  const place = h('div', { class: 'pile' });
+  const dire = (texte: string) => h('p', { class: 'message', role: 'alert' }, texte);
+
+  const accueil = (texte = '') => {
+    const { cles } = session();
+    const etatFace = h('div', { class: 'pile' });
+    if (cles.face) etatFace.append(h('div', { class: 'ligne entre' }, h('p', {}, 'Face ID est activé.'), h('button', { class: 'lien', type: 'button', onclick: async () => {
+      const { face, ...reste } = session().cles;
+      await garderCles(reste);
+      if (face) oublierFace(face.id);
+      accueil('Face ID est désactivé. Mon code ouvre toujours le journal.');
+    } }, 'Désactiver')));
+    else void faceDisponible().then((oui) => {
+      const dit = dire('');
+      if (oui) etatFace.append(boutonFace(() => accueil('Face ID est activé.'), dit), dit);
+      else etatFace.append(h('p', { class: 'aide' }, 'Face ID n\'est pas disponible sur cet appareil.'));
+    });
+    place.replaceChildren(etatFace, dire(texte), h('button', { class: 'gros doux', type: 'button', onclick: nouveau }, 'Changer mon code'));
+  };
+
+  const nouveau = () => {
+    const actuel = h('input', { id: 'code-actuel', type: 'password', autocomplete: 'current-password', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    const neuf = nouveauCode(), dit = dire('');
+    const bouton = h('button', { class: 'gros', type: 'submit' }, 'Garder ce nouveau code');
+    place.replaceChildren(h('form', { class: 'pile', novalidate: true, onsubmit: async (e: Event) => {
+      e.preventDefault();
+      dit.textContent = neuf.probleme() ?? '';
+      if (dit.textContent) return;
+      bouton.disabled = true;
+      try {
+        const { cles, brute } = session();
+        if (!(await ouvrirAvecCode(cles, actuel.value))) { dit.textContent = 'Le code actuel n\'est pas le bon.'; return; }
+        await garderCles(await changerCode(cles, brute, neuf.code()));
+        accueil('C\'est fait : mon nouveau code est en place.');
+      } catch (err) {
+        console.error(err);
+        dit.textContent = 'Le nouveau code n\'a pas pu être enregistré. L\'ancien marche toujours.';
+      } finally { bouton.disabled = false; }
+    } }, h('label', { class: 'champ' }, 'Mon code actuel', actuel), neuf.champs, dit, bouton,
+      h('button', { class: 'lien', type: 'button', onclick: () => accueil() }, 'Annuler')));
+  };
+
+  accueil();
+  return h('section', { class: 'bande creme' },
+    h('h2', {}, 'Ouvrir mon journal'), place,
+    h('h3', {}, 'Le refermer tout seul après'),
+    pastilles([0, 2, 5, 15].map((valeur) => ({ valeur, nom: valeur ? `${valeur} min` : 'Aussitôt' })),
+      (v) => r().verrou === v, (v) => regler({ verrou: v }), { classe: 'segments' }),
+    h('p', { class: 'aide' }, 'Le temps passé hors de l\'appli avant de redemander Face ID ou mon code.'),
+    h('button', { class: 'gros doux', type: 'button', onclick: verrouiller }, 'Refermer maintenant'));
+}
+
+/** premier : les petites questions du premier lancement, sans le reste des réglages. */
+export function ecranReglages(premier: boolean, fini: () => void, verrouiller: () => void) {
+  const terminer = () => { if (!r().prets) regler({ prets: true }); fini(); };
+  return h('main', { class: 'page' },
+    h('header', { class: 'titre' },
+      h('h1', {}, premier ? 'Je règle Lueur' : 'Mes réglages'),
+      h('p', {}, premier ? 'Quatre petites choses, une minute. Je pourrai tout changer plus tard.' : 'Tout s\'enregistre au fur et à mesure.')),
+    blocZones(), blocSeances(), blocCycle(), blocThemes(),
+    !premier && blocOuverture(verrouiller),
+    h('section', { class: 'bande nuit fin' },
+      h('p', {}, 'Tout reste dans ce téléphone, chiffré. Rien n\'est envoyé, à personne.'),
+      h('button', { class: 'gros peche', type: 'button', onclick: terminer }, premier ? 'C\'est prêt' : 'Revenir à ma fiche')));
+}

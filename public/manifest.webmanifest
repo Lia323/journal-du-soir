@@ -1,0 +1,18 @@
+{
+  "id": "/journal-du-soir/",
+  "name": "Lueur",
+  "short_name": "Lueur",
+  "description": "Un petit journal du soir, gardé dans le téléphone.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#cfe2f5",
+  "theme_color": "#cfe2f5",
+  "icons": [
+    { "src": "./icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
