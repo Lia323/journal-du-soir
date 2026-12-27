@@ -34,7 +34,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 ## Étapes
 1. Base, code, chiffrement, fiche du jour. **En ligne, essayée sur l'iPhone.**
 2. Récap dessiné et « Mes jours ». **En ligne, essayée sur l'iPhone.**
-3. Habitudes, et la fin de journée par un verset. **← construite, à essayer sur l'iPhone.**
+3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
 4. Écriture guidée (étapes 2 et 3 des questions).
 5. Sauvegarde, hors connexion, installation.
 
@@ -64,7 +64,8 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 
 ## Essayé sur l'iPhone
 - Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant : ça marche.
+- Le coucher de soleil et les graphiques : validés tels quels, à garder.
 
 ## Ce qui n'a pas pu être testé
-- Sur un vrai iPhone : la fluidité du coucher de soleil, la couleur de la barre du haut quand la nuit tombe, le toucher des graphiques. (Essayés sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
+- Sur un vrai iPhone : la couleur de la barre du haut quand la nuit tombe. (Essayée sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
 - Avant l'étape 5, il faut internet pour ouvrir l'appli, et il n'y a pas encore de sauvegarde.
