@@ -59,23 +59,36 @@ export function modifie() {
   minuterie = setTimeout(enregistrer, 400);
 }
 
+/** L'heure d'un changement : elle dit quelle version est la plus récente. Toujours après la précédente, même si l'horloge du téléphone a reculé. */
+const apres = (maj = 0) => Math.max(Date.now(), maj + 1);
+
 /** Garde un changement dans la fiche d'un jour, sans toucher au reste. */
 export function noter(jour: string, p: Partial<Fiche>): Fiche {
   const { fiches } = journal();
-  fiches[jour] = { ...fiches[jour], ...p, maj: Date.now() };
+  fiches[jour] = { ...fiches[jour], ...p, maj: apres(fiches[jour]?.maj) };
   modifie();
   return fiches[jour];
 }
+/**
+ * Supprime la fiche d'un jour. Il en reste une case vide et datée : sans elle, une autre fenêtre encore ouverte ferait revenir l'ancienne.
+ * garder : ce qui ne doit pas partir avec elle.
+ */
+export function supprimerFiche(jour: string, garder: Partial<Fiche> = {}) {
+  const { fiches } = journal();
+  fiches[jour] = { ...garder, maj: apres(fiches[jour]?.maj) };
+  modifie();
+}
 /** Garde un changement dans mes réglages. */
 export function regler(p: Partial<Reglages>) {
-  Object.assign(journal().reglages, p, { maj: Date.now() });
+  const { reglages } = journal();
+  Object.assign(reglages, p, { maj: apres(reglages.maj) });
   modifie();
 }
 
 /** Met un journal repris à la place de celui-ci, qui reste de côté en secours. Renvoie false si rien n'a pu être enregistré. */
 export async function remplacer(j: Journal): Promise<boolean> {
   await enregistrer();
-  session().journal = { ...j, reglages: { ...j.reglages, maj: Date.now() } };
+  session().journal = { ...j, reglages: { ...j.reglages, maj: apres(j.reglages.maj) } };
   gardee = false;
   sale = true;
   await enregistrer();

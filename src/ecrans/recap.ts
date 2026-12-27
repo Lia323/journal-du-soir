@@ -58,7 +58,7 @@ export function ecranJour(depart: string, fermer: () => void, finir?: () => void
 
   const modifier = () => {
     page.classList.remove('recap');
-    remplirFiche(page, jour, { coin: croix, passe: jour < jourCourant(), fini: () => voir(jour) });
+    remplirFiche(page, jour, { coin: croix, passe: jour < jourCourant(), fini: () => voir(jour), supprimee: fermer });
   };
 
   const versAutre = (autre: string | undefined, sens: 'avant' | 'apres') => {

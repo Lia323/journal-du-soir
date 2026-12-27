@@ -137,6 +137,20 @@ async function choisirFichier(p, texte, nom = 'Sauvegarde Lueur.lueur') {
   await fenetre.setFiles({ name: nom, mimeType: '', buffer: Buffer.from(texte) });
 }
 const attendreEnregistrement = (p) => p.waitForTimeout(650);
+/** Le numéro du journal rangé dans le téléphone : il augmente à chaque enregistrement. */
+const numero = (p) => p.evaluate(async () => {
+  const db = await new Promise((ok) => { const r = indexedDB.open('lueur'); r.onsuccess = () => ok(r.result); });
+  const range = await new Promise((ok) => { const r = db.transaction('coffre').objectStore('coffre').get('journal'); r.onsuccess = () => ok(r.result); });
+  db.close();
+  return range?.rev ?? 0;
+});
+/** Fait quelque chose, puis attend que ce soit vraiment rangé, même si l'ordinateur est très occupé. */
+async function etRanger(p, agir) {
+  const avant = await numero(p);
+  await agir();
+  for (let k = 0; k < 90 && await numero(p) <= avant; k++) await p.waitForTimeout(100);
+  assert.ok(await numero(p) > avant, 'rien n\'a été enregistré');
+}
 const cacher = (p, cache) => p.evaluate((v) => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (v ? 'hidden' : 'visible') });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -1247,6 +1261,92 @@ Object.assign(essais, {
     return p;
   },
 });
+Object.assign(essais, {
+  'écriture : énergie basse, une phrase suffit': async () => {
+    const j = quiEcrit(12);
+    j.reglages.ecriture = { etape: 2, prochain: 12 }; // l'étape 3 est prête à se proposer
+    const p = await remplie(j, {}), carte = p.locator('.fin .proposition'), aide = p.locator('.fin .aide').first();
+    assert.equal((await questionPosee(p)).etape, 2); assert.equal(await carte.isVisible(), true);
+    await bouton(p, 'Moyenne').click(); assert.equal((await questionPosee(p)).etape, 2);
+    const q = await questionPosee(p);
+    // Un soir de fatigue : une phrase à compléter, et on ne me propose rien de plus.
+    await bouton(p, 'Basse').click();
+    assert.equal((await questionPosee(p)).etape, 1); assert.equal(await carte.isVisible(), false); assert.equal(await p.locator('#piste').isVisible(), false);
+    assert.equal(await aide.textContent(), 'Facultatif. Énergie basse\u00a0: une phrase suffit.');
+    await defiler(p, 9999); await photo(p, 'f1-energie-basse');
+    // Je me suis trompée de soleil : tout revient.
+    await bouton(p, 'Haute').click(); assert.equal((await questionPosee(p)).texte, q.texte); assert.equal(await carte.isVisible(), true);
+    await bouton(p, 'Basse').click();
+    // Mais si je préfère quelques lignes, c'est moi qui décide.
+    await bouton(p, 'Plutôt quelques lignes').click(); assert.equal((await questionPosee(p)).texte, q.texte);
+    assert.match(await aide.textContent(), /Deux ou trois phrases/);
+    await bouton(p, 'Moyenne').click(); await bouton(p, 'Basse').click(); assert.equal((await questionPosee(p)).texte, q.texte);
+    await bouton(p, 'Plutôt une phrase à compléter').click();
+    // Ce que j'ai commencé garde sa question, même si je change d'énergie ensuite.
+    const simple = await questionPosee(p);
+    assert.equal(simple.etape, 1);
+    await p.fill('#reponse', 'un exemple');
+    await bouton(p, 'Haute').click(); assert.equal((await questionPosee(p)).texte, simple.texte);
+    await attendreEnregistrement(p); await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    assert.equal((await questionPosee(p)).texte, simple.texte);
+    // Mon étape, elle, n'a pas bougé.
+    await p.clock.setFixedTime(new Date('2027-01-25T22:05:00+01:00')); await p.reload(); await entrerCode(p); await titre(p, '25 janvier');
+    assert.equal((await questionPosee(p)).etape, 2);
+    return p;
+  },
+  'supprimer la fiche du jour, puis la refaire': async () => {
+    const p = await remplie(quiEcrit(3), {});
+    const supprimer = bouton(p, 'Supprimer cette fiche'), fenetre = p.locator('.fenetre');
+    assert.equal(await supprimer.isVisible(), false); // rien à supprimer
+    await bouton(section(p, 0), '+ 25 cl').click(); assert.equal(await supprimer.isVisible(), false); // de l'eau seule ne fait pas une fiche
+    await bouton(p, 'Moyenne').click(); assert.equal(await supprimer.isVisible(), true);
+    await p.fill('#humeur', 'Essayée'); await p.fill('#bien', 'Un texte pour voir'); await p.fill('#reponse', 'encore un essai'); await p.fill('#pas', '4200'); await p.locator('#pas').blur();
+    await bouton(p, 'Voir mon récap').click(); await titre(p, 'Essayée');
+    await bouton(p, 'C\'est tout pour ce soir').click(); await titre(p, 'C\'est fini pour aujourd\'hui'); await bouton(p, 'Amen').click();
+    const n = Number((await p.locator('.muette ~ .fin h2').textContent()).match(/\d+/)[0]);
+    // Je change d'avis : rien ne bouge.
+    await bouton(p, 'Modifier ma fiche').click(); await defiler(p, 9999); await photo(p, 'f2-supprimer'); await supprimer.click();
+    await titre(p, 'Supprimer cette fiche\u00a0?');
+    assert.match(await fenetre.textContent(), /pour le 24 janvier s'efface/);
+    await fenetre.getByLabel('Garder mon eau (25\u00a0cl) et mes pas (4\u202f200)').waitFor(); await photo(p, 'f3-fenetre');
+    await bouton(p, 'La garder').click(); assert.equal(await fenetre.count(), 0); assert.equal(await p.inputValue('#humeur'), 'Essayée');
+    // Je la supprime : une fiche vide, avec l'eau et les pas de la journée.
+    await supprimer.click(); await bouton(p, 'Supprimer ma fiche').click();
+    await titre(p, '24 janvier'); assert.equal(await fenetre.count(), 0);
+    for (const id of ['humeur', 'sommeil', 'bien', 'reponse']) assert.equal(await p.inputValue('#' + id), '', id);
+    assert.equal(await bouton(p, 'Moyenne').getAttribute('aria-pressed'), 'false'); assert.equal(await supprimer.isVisible(), false);
+    assert.equal(await p.inputValue('#pas'), '4\u202f200'); assert.match(await p.locator('.habitudes').textContent(), /25\u00a0cl/);
+    assert.equal(await section(p, 0).evaluate((e) => e.scrollTop), 0);
+    await bouton(p, 'Mes jours').click(); await bouton(p, 'Aujourd\'hui, dimanche 24 janvier, remplir ma fiche').waitFor();
+    await attendreEnregistrement(p); await p.reload(); await entrerCode(p); await titre(p, '24 janvier');
+    assert.equal(await p.inputValue('#humeur'), '');
+    // Je la refais, et la fin de journée se rejoue.
+    await bouton(p, 'Haute').click(); await p.fill('#humeur', 'Posée'); await bouton(p, 'Voir mon récap').click(); await titre(p, 'Posée');
+    assert.equal(await p.getByText('Mon verset').count(), 0);
+    await bouton(p, 'C\'est tout pour ce soir').click(); await titre(p, 'C\'est fini pour aujourd\'hui'); await bouton(p, 'Amen').click();
+    await titre(p, `Ma ${n}e fiche est rangée`);
+    // Sans garder l'eau ni les pas.
+    await bouton(p, 'Modifier ma fiche').click(); await supprimer.click(); await fenetre.locator('input').uncheck(); await bouton(p, 'Supprimer ma fiche').click();
+    assert.equal(await p.inputValue('#pas'), ''); assert.match(await p.locator('.habitudes').textContent(), /0\u00a0cl/);
+    // Un autre jour se supprime aussi, et je reviens au calendrier.
+    await bouton(p, 'Mes jours').click(); await bouton(p, 'Samedi 9 janvier, ouvrir ma fiche').click(); await bouton(p, 'Modifier ma fiche').click();
+    await supprimer.click(); assert.match(await fenetre.textContent(), /pour le 9 janvier s'efface/); await bouton(p, 'Supprimer ma fiche').click();
+    await dans(p, 'Mes jours'); await bouton(p, 'Samedi 9 janvier, remplir ma fiche').waitFor();
+    return p;
+  },
+  'supprimer une fiche : elle ne revient pas d\'une autre fenêtre': async () => {
+    const p = await remplie(quiEcrit(3), {});
+    await bouton(p, 'Moyenne').click(); await attendreEnregistrement(p); await etRanger(p, () => p.fill('#humeur', 'Essayée'));
+    const q = await neuve({ contexte: p.context() }); await entrerCode(q); await titre(q, '24 janvier'); assert.equal(await q.inputValue('#humeur'), 'Essayée');
+    // Ouvrir l'autre fenêtre a remis l'horloge du test en arrière : le dernier changement gagne quand même.
+    await bouton(p, 'Supprimer cette fiche').click(); await etRanger(p, () => bouton(p, 'Supprimer ma fiche').click());
+    // L'autre fenêtre, qui la connaît encore, enregistre autre chose.
+    await bouton(q, 'Mes réglages').click(); await etRanger(q, () => bouton(q, '5 min').click());
+    await p.reload(); await entrerCode(p); await titre(p, '24 janvier'); assert.equal(await p.inputValue('#humeur'), '');
+    assert.deepEqual(q.ennuis, []);
+    return p;
+  },
+});
 for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, true], [430, 932, false]]) {
   essais[`écriture, toutes les questions : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {
     const p = await remplie(quiEcrit(10), { l, ht, sombre });
@@ -1269,6 +1369,9 @@ for (const [l, ht, sombre] of [[320, 568, false], [375, 667, true], [390, 844, t
       assert.deepEqual(await mesurer(p), []); await photo(p, `e${l}-reglages`);
       await bouton(p, 'Revenir à ma fiche').click();
     }
+    await bouton(p, 'Basse').click(); await bouton(section(p, 0), '+ 25 cl').click(); await p.fill('#pas', '12500'); assert.deepEqual(await mesurer(p), []);
+    await defiler(p, 9999); await photo(p, `e${l}-4-basse`);
+    await bouton(p, 'Supprimer cette fiche').click(); assert.deepEqual(await mesurer(p), []); await photo(p, `e${l}-5-supprimer`);
     return p;
   };
   essais[`tailles : ${l} px${sombre ? ', la nuit' : ''}`] = async () => {

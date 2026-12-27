@@ -2,7 +2,7 @@
 import { NIVEAUX, paysage, vignette } from '../dessins.ts';
 import { dateLongue, dessin, fenetre, h, icone, jourComplet, jourSemaine, litres, majuscule, nombre, zoneTexte } from '../dom.ts';
 import { compte, decaler, jourCourant, jourCycle, jourReel, motsProposes, palier, pourLeDessin, seanceProbable, versDate, type Energie, type Fiche, type Seance } from '../journal.ts';
-import { enregistrer, journal, noter } from '../session.ts';
+import { enregistrer, journal, noter, supprimerFiche } from '../session.ts';
 import { HUMEURS, motsDeZone, SOMMEILS } from '../textes.ts';
 import { coinEcriture } from './ecriture.ts';
 import { choixDate, enleverDebut, noterDebut } from './reglages.ts';
@@ -30,6 +30,22 @@ const fenetreCycle = (change: () => void) => fenetre('Mon cycle', (fermer) => {
     dernier && h('button', { class: 'lien', type: 'button', onclick: () => { enleverDebut(dernier); change(); fermer(); } }, `Enlever le ${dateLongue(versDate(dernier))}`)];
 });
 
+/** L'eau et les pas s'ajoutent au fil de la journée, sans passer par la fiche : par défaut, ils restent. */
+const fenetreSupprimer = (jour: string, f: Fiche, fait: () => void) => fenetre('Supprimer cette fiche ?', (fermer) => {
+  const { eau, pas } = f, compteurs = [eau && `mon eau (${litres(eau)})`, pas && `mes pas (${nombre(pas)})`].filter(Boolean).join(' et ');
+  const garder = h('input', { type: 'checkbox' });
+  garder.checked = true;
+  return [
+    h('p', {}, `Tout ce que j'ai écrit pour le ${dateLongue(versDate(jour))} s'efface. Je pourrai refaire la fiche quand je veux.`),
+    compteurs && h('label', { class: 'case' }, garder, `Garder ${compteurs}`),
+    h('button', { class: 'gros', type: 'button', onclick: () => {
+      supprimerFiche(jour, compteurs && garder.checked ? { eau, pas } : {});
+      void enregistrer();
+      fermer();
+      fait();
+    } }, 'Supprimer ma fiche')];
+}, 'La garder');
+
 /** Un mot : on l'écrit, ou on touche une proposition. */
 function champMot(o: { id: string; titre: string; precision?: string; valeur: string | undefined; mots: string[]; change: (mot: string | undefined) => void }) {
   const champ = h('input', { id: o.id, maxlength: 24, autocomplete: 'off', placeholder: 'Un mot', autocapitalize: 'none', enterkeyhint: 'done' });
@@ -55,6 +71,8 @@ export type OptionsFiche = {
   passe?: boolean;
   /** « Voir mon récap » a été touché, et il y a quelque chose à voir. */
   fini: () => void;
+  /** La fiche vient d'être supprimée. */
+  supprimee: () => void;
   /** Prévient à chaque changement. */
   change?: () => void;
   /** Posé par la fiche : à appeler quand l'eau a changé ailleurs, dans « Habitudes ». */
@@ -71,8 +89,10 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
   const change = (p: Partial<Fiche>) => {
     f = noter(jour, f.seance === undefined && zones.length ? { seance: seanceProbable(journal(), jour), ...p } : p);
     dit.textContent = '';
+    supprimer.hidden = !compte(f);
     o.change?.();
   };
+  const supprimer = h('button', { class: 'lien seul', type: 'button', hidden: !compte(f), onclick: () => fenetreSupprimer(jour, f, () => { o.change?.(); o.supprimee(); }) }, 'Supprimer cette fiche');
 
   /* ---- en-tête ---- */
   const n = cycle ? jourCycle(debuts, jour) : null;
@@ -87,7 +107,7 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
     h('div', { class: 'tete-texte' }, h('div', {}, majuscule(jourSemaine(d)), puce), h('h1', {}, dateLongue(d))), o.coin());
 
   /* ---- énergie ---- */
-  const energies = ([1, 2, 3] as Energie[]).map((e) => h('button', { type: 'button', onclick: () => { change({ energie: f.energie === e ? undefined : e }); peindreEnergie(); peindre(); } }, vignette(e), majuscule(NIVEAUX[e])));
+  const energies = ([1, 2, 3] as Energie[]).map((e) => h('button', { type: 'button', onclick: () => { change({ energie: f.energie === e ? undefined : e }); peindreEnergie(); peindre(); ecriture.suivreEnergie(); } }, vignette(e), majuscule(NIVEAUX[e])));
   const peindreEnergie = () => energies.forEach((b, i) => b.setAttribute('aria-pressed', String(f.energie === i + 1)));
   peindreEnergie();
 
@@ -115,6 +135,8 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
   pas.addEventListener('blur', () => { pas.value = f.pas ? nombre(f.pas) : ''; });
   pas.addEventListener('keydown', (e) => { if (e.key === 'Enter') pas.blur(); });
 
+  const ecriture = coinEcriture(jour, { passe: o.passe, fiche: () => f, change });
+
   const finir = () => {
     if (!compte(f)) { dit.textContent = 'Un seul mot suffit, ou juste mon énergie.'; return; }
     change({ rangee: true });
@@ -134,9 +156,9 @@ export function remplirFiche(page: HTMLElement, jour: string, o: OptionsFiche): 
       h('div', {}, h('p', {}, eau, h('br'), `sur ${litres(but)}${o.passe ? '' : ' aujourd\'hui'}`), h('div', { class: 'verser' },
         h('button', { class: 'moins', type: 'button', 'aria-label': 'Enlever 25 cl', onclick: () => verser(-25) }, '−'), h('button', { type: 'button', onclick: () => verser(25) }, '+ 25 cl'))),
       h('div', {}, h('p', {}, h('b', {}, 'Mes pas'), h('br'), 'Le nombre est dans l\'app Santé'), pas))),
-    h('section', { class: 'bande nuit fin' }, h('h2', {}, 'Si j\'ai envie d\'écrire'), coinEcriture(jour, { passe: o.passe, fiche: () => f, change }),
+    h('section', { class: 'bande nuit fin' }, h('h2', {}, 'Si j\'ai envie d\'écrire'), ecriture.elements,
       h('button', { class: 'gros peche', type: 'button', onclick: finir }, 'Voir mon récap'), dit,
-      h('p', { class: 'aide centre' }, 'Tout s\'enregistre au fur et à mesure, dans ce téléphone.')),
+      h('p', { class: 'aide centre' }, 'Tout s\'enregistre au fur et à mesure, dans ce téléphone.'), supprimer),
   ].filter((x) => x instanceof HTMLElement));
   page.scrollTop = 0;
   o.relire = () => { f = journal().fiches[jour] ?? f; peindreEau(); peindre(); };

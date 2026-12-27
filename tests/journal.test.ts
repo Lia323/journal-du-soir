@@ -205,6 +205,17 @@ test('mes mots habituels passent devant les idées', () => {
   assert.deepEqual(j.motsProposes(x, (f) => f.humeur, ['calme', 'joyeuse', 'légère'], 4), ['paisible', 'joyeuse', 'calme', 'légère']);
 });
 
+test('une fiche supprimée ne revient pas d\'une autre fenêtre, et ne compte plus', () => {
+  const ancienne = j.journalNeuf('2027-01-01'), ici = j.journalNeuf('2027-01-01');
+  ancienne.fiches['2027-01-24'] = { humeur: 'essayée', reponse: 'un essai', eau: 50, maj: 10 };
+  ici.fiches['2027-01-24'] = { eau: 50, maj: 11 }; // ce que laisse supprimerFiche
+  for (const r of [j.reunir(ancienne, ici), j.reunir(ici, ancienne)]) {
+    assert.deepEqual(r.fiches['2027-01-24'], { eau: 50, maj: 11 });
+    assert.deepEqual(j.joursNotes(r), []);
+    assert.equal(j.textesEcrits(r), 0);
+  }
+});
+
 test('réunir deux versions : la plus récente gagne, jour par jour', () => {
   const a = vide(), b = vide();
   a.fiches = { '2027-01-01': { humeur: 'a', maj: 5 }, '2027-01-02': { humeur: 'a', maj: 1 } };

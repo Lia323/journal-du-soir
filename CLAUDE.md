@@ -30,11 +30,13 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
   - L'étape suivante se propose après dix textes, avant d'écrire et jamais pendant. « Pas encore » la fait taire pour cinq textes. Les réglages permettent de choisir, et de revenir en arrière.
   - À chaque soir sa question, même si celle de la veille est restée sans réponse. Une question répondue ne revient que quand tout son thème est passé.
   - Aux étapes 2 et 3, une piste aide à démarrer : trois choses à raconter, ou des premiers mots. « Plutôt une phrase à compléter » dépanne un soir, sans changer d'étape.
+  - Énergie basse : une phrase à compléter d'office, sans proposer l'étape suivante. Un choix fait à la main ce soir-là passe avant, et ce qui est commencé garde sa question.
+- Supprimer une fiche (demandé après des essais, pour refaire celle du jour et revoir la fin de journée) : tout en bas de la fiche, avec une confirmation. L'eau et les pas restent par défaut, car ils s'ajoutent au fil de la journée. Il reste une case vide et datée, sinon une autre fenêtre ouverte ferait revenir la fiche.
 - Sauvegarde : un seul fichier chiffré, à ranger hors du téléphone (iCloud Drive conseillé). Code oublié = données perdues, dit clairement avant de créer le code.
   - Le code se retape à chaque sauvegarde : avec Face ID on ne le tape plus jamais, et une sauvegarde ne sert à rien s'il est oublié. S'il l'est, Face ID permet d'en choisir un autre.
   - Rappel doux sous « Ma fiche est rangée » : dès la troisième fiche s'il n'y a pas encore de sauvegarde, puis au bout de 30 jours, seulement si une fiche a changé entre-temps.
   - Reprendre une sauvegarde n'enlève jamais rien : sur un téléphone vide elle s'installe, sinon elle ajoute les jours qui manquent. Pour un jour écrit des deux côtés, la version la plus récente gagne, et on peut demander l'autre. L'écran dit ce qui va changer avant de le faire.
-  - Pas de bouton « Tout effacer » pour l'instant : à décider avec l'installation.
+  - Pas de bouton « Tout effacer » (décidé) : enlever l'appli fait la même chose, sans risque de le toucher par erreur.
 - La ligne de points qui montre les pas reste sur la fiche et sur le récap (confirmé après essai).
 - Style : pêche et bleu doux, une version de nuit, un paysage dessiné (le soleil dit l'énergie, le sentier les pas, le lac l'eau). Textes à la première personne. Maquette de référence : la page privée « Maquette journal de bord » sur Claude.
 
@@ -42,7 +44,7 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 1. Base, code, chiffrement, fiche du jour. **En ligne, essayée sur l'iPhone.**
 2. Récap dessiné et « Mes jours ». **En ligne, essayée sur l'iPhone.**
 3. Habitudes, et la fin de journée par un verset. **En ligne, essayée sur l'iPhone.**
-4. Sauvegarde. **En ligne, à essayer sur l'iPhone.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
+4. Sauvegarde. **En ligne, essayée sur l'iPhone : le fichier s'enregistre et se rouvre.** (Passée avant l'écriture : de vraies fiches n'existaient que dans le téléphone.)
 5. Écriture guidée. **En ligne, à essayer sur l'iPhone.**
 6. Hors connexion, installation.
 
@@ -73,10 +75,9 @@ Un journal du soir installé sur l'iPhone. Ce fichier garde les décisions, pour
 - Ce qu'on fait : l'écran de fin (« Ma fiche est rangée ») ne montre aucun mot ni chiffre de la fiche, et le voile se lève dès que le doigt part du bas de l'écran. **Vérifié sur l'iPhone : on ne lit plus la fiche.** Garder ces deux protections dans les prochains écrans.
 
 ## Essayé sur l'iPhone
-- Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant : ça marche.
+- Installation, code, Face ID, voile du bas de l'écran, passage d'une section à l'autre en glissant, sauvegarde dans l'app Fichiers et sa relecture : ça marche.
 - Le coucher de soleil et les graphiques : validés tels quels, à garder.
 
 ## Ce qui n'a pas pu être testé
 - Sur un vrai iPhone : la couleur de la barre du haut quand la nuit tombe. (Essayée sur ordinateur dans Chromium et dans WebKit, le moteur de Safari.)
-- Sur un vrai iPhone : la fenêtre de partage, le fichier dans l'app Fichiers, puis sa reprise. (Essayés sur ordinateur avec une fausse fenêtre de partage, dans Chromium et dans WebKit.)
 - Avant l'étape 6, il faut internet pour ouvrir l'appli.

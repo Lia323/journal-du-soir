@@ -33,13 +33,13 @@ export function zoneTexte(attributs: Record<string, unknown>, valeur: string | u
   return t;
 }
 
-/** Une petite fenêtre par-dessus l'écran. contenu reçoit de quoi la fermer. */
-export function fenetre(titre: string, contenu: (fermer: () => void) => Enfant[]) {
+/** Une petite fenêtre par-dessus l'écran. contenu reçoit de quoi la fermer. sortir : le nom du bouton qui la ferme sans rien faire. */
+export function fenetre(titre: string, contenu: (fermer: () => void) => Enfant[], sortir = 'Fermer') {
   const d = h('dialog', { class: 'fenetre', 'aria-labelledby': 'fenetre-titre' });
   const fermer = () => { d.close(); d.remove(); };
   d.append(h('h2', { id: 'fenetre-titre' }, titre));
   ajouter(d, contenu(fermer));
-  ajouter(d, [h('button', { class: 'lien', type: 'button', onclick: fermer }, 'Fermer')]);
+  ajouter(d, [h('button', { class: 'lien', type: 'button', onclick: fermer }, sortir)]);
   d.addEventListener('cancel', () => d.remove());
   document.body.append(d);
   d.showModal();

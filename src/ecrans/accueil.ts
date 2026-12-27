@@ -26,8 +26,8 @@ function pageDuJour(jour: string, a: Actions, change: () => void, tourner: () =>
   const page = h('section', { class: 'page', 'aria-label': 'Aujourd\'hui' });
   const reglages = () => h('button', { class: 'rond', type: 'button', 'aria-label': 'Mes réglages', onclick: a.reglages }, dessin(icone.reglages));
   const recap = () => a.ouvrir(jour);
-  const fiche: OptionsFiche = { coin: reglages, fini: recap, change };
   const remplir = () => remplirFiche(page, jour, fiche);
+  const fiche: OptionsFiche = { coin: reglages, fini: recap, supprimee: remplir, change };
   // C'est souvent d'ici qu'on quitte l'appli, et l'iPhone garde une image du dernier écran : aucun mot de la fiche n'y figure.
   const rangee = () => {
     const n = joursNotes(journal()).length, f = journal().fiches[jour], nuit = ceSoir() || !!f.verset, copie = sauvegardeAFaire(journal());

@@ -8,14 +8,18 @@ import { THEMES } from '../textes.ts';
 /** « une phrase à compléter », « quelques lignes »… au milieu d'une phrase. */
 const dire = (e: Etape) => ETAPES[e].nom.toLowerCase();
 
-export function coinEcriture(jour: string, o: { passe?: boolean; fiche: () => Fiche; change: (p: Partial<Fiche>) => void }): HTMLElement[] {
+/** suivreEnergie : à appeler quand mon énergie du jour change. */
+export function coinEcriture(jour: string, o: { passe?: boolean; fiche: () => Fiche; change: (p: Partial<Fiche>) => void }): { elements: HTMLElement[]; suivreEnergie: () => void } {
   const j = journal(), { themes } = j.reglages, f = o.fiche;
   const faites = new Map<string, number>();
   for (const [autre, x] of Object.entries(j.fiches)) if (autre !== jour && x.reponse && x.question) faites.set(x.question, (faites.get(x.question) ?? 0) + 1);
 
   const etape = () => journal().reglages.ecriture.etape;
-  /** L'étape de ce soir : la mienne, ou une plus simple si je préfère. */
-  let niveau = Math.min((f().reponse && retrouver(f().question)?.etape) || 3, etape()) as Etape;
+  /** Ce que j'ai demandé moi-même ce soir : ça passe avant le reste. */
+  let voulue: Etape | undefined;
+  /** L'étape de ce soir : la mienne, ou une phrase à compléter quand mon énergie est basse. */
+  const duSoir = () => voulue ?? (f().energie === 1 ? 1 : etape());
+  let niveau = Math.min((f().reponse && retrouver(f().question)?.etape) || duSoir(), etape()) as Etape;
   const lister = () => questionsDuSoir(themes, ecart('2026-01-05', jour), faites, niveau);
   let liste = lister(), rang = Math.max(0, liste.findIndex((q) => q.texte === f().question));
   const enCours = () => {
@@ -32,11 +36,16 @@ export function coinEcriture(jour: string, o: { passe?: boolean; fiche: () => Fi
   };
   const passerA = (e: Etape) => { niveau = e; liste = lister(); poser(0); };
   const autre = h('button', { class: 'lien', type: 'button', onclick: () => poser((rang + 1) % liste.length) }, 'Une autre question');
-  const plutot = h('button', { class: 'lien', type: 'button', onclick: () => passerA(niveau === 1 ? etape() : 1) });
+  const plutot = h('button', { class: 'lien', type: 'button', onclick: () => { voulue = niveau === 1 ? etape() : 1; passerA(voulue); } });
+
+  /* L'étape suivante se propose avant d'écrire, jamais pendant, et jamais un soir de fatigue. */
+  const suivante = o.passe || f().reponse || !themes.length ? null : etapeProposee(j, jour);
+  let repondu = false;
+  const carte = h('div', { class: 'proposition', 'aria-live': 'polite' });
 
   function peindre() {
     const q = enCours(), sue = retrouver(q.texte), { place, lignes } = ETAPES[niveau];
-    aide.textContent = `Facultatif. ${liste.length ? ETAPES[niveau].aide : 'Quelques mots, c\'est déjà bien.'}`;
+    aide.textContent = typo(`Facultatif. ${!liste.length ? 'Quelques mots, c\'est déjà bien.' : niveau < etape() && f().energie === 1 ? 'Énergie basse : une phrase suffit.' : ETAPES[niveau].aide}`);
     question.textContent = typo(q.texte);
     piste.textContent = typo(sue?.piste ? (sue.etape === 3 ? `Pour commencer : « ${sue.piste} »` : sue.piste) : '');
     piste.hidden = !sue?.piste;
@@ -47,15 +56,14 @@ export function coinEcriture(jour: string, o: { passe?: boolean; fiche: () => Fi
     autre.hidden = liste.length < 2;
     plutot.hidden = etape() === 1 || !liste.length;
     plutot.textContent = `Plutôt ${dire(niveau === 1 ? etape() : 1)}`;
+    carte.hidden = !suivante || (!repondu && f().energie === 1);
   }
 
-  /* L'étape suivante se propose avant d'écrire, jamais pendant. */
-  const suivante = o.passe || f().reponse || !themes.length ? null : etapeProposee(j, jour);
-  const carte = h('div', { class: 'proposition', 'aria-live': 'polite', hidden: !suivante });
   if (suivante) {
     const repondre = (e: Etape, constat: string, suite: string) => {
+      repondu = true;
       regler(changerEtape(journal(), e));
-      if (e !== niveau) passerA(e);
+      if (e !== niveau) { voulue = e; passerA(e); }
       carte.replaceChildren(h('p', {}, h('b', {}, constat), ` ${suite}`));
     };
     carte.append(
@@ -66,5 +74,8 @@ export function coinEcriture(jour: string, o: { passe?: boolean; fiche: () => Fi
   }
 
   peindre();
-  return [aide, carte, question, piste, reponse, h('div', { class: 'ligne entre' }, theme, autre, plutot)];
+  return {
+    elements: [aide, carte, question, piste, reponse, h('div', { class: 'ligne entre' }, theme, autre, plutot)],
+    suivreEnergie: () => { if (!f().reponse && duSoir() !== niveau) passerA(duSoir()); else peindre(); }, // ce que j'ai commencé à écrire garde sa question
+  };
 }
